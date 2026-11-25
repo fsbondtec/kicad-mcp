@@ -31,6 +31,7 @@ Dependencies:
     - platform: Operating system detection
 """
 
+import glob
 import json
 import os
 import platform
@@ -40,13 +41,31 @@ import sys
 # Returns 'Darwin' (macOS), 'Windows', 'Linux', or other
 system = platform.system()
 
+
+def _detect_kicad_app_path() -> str:
+    """Newest KiCad under Program Files that has kicad-cli, only full version"""
+    root = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "KiCad")
+    found = []
+    for d in glob.glob(os.path.join(root, "*")):
+        try:
+            version = tuple(int(p) for p in os.path.basename(d).split("."))
+        except ValueError:
+            continue
+        if os.path.isfile(os.path.join(d, "bin", "kicad-cli.exe")):
+            found.append((version[-1] == 99, version, d))  # stable sorts before nightly
+    return min(found, key=lambda f: (f[0], [-v for v in f[1]]))[2] if found else ""
+
 # Platform-specific default paths
 if system == "Darwin":  # macOS
     _DEFAULT_USER_DIR = os.path.expanduser("~/Documents/KiCad")
     _DEFAULT_APP_PATH = "/Applications/KiCad/KiCad.app"
 elif system == "Windows":
-    _DEFAULT_USER_DIR = os.path.expanduser("~/KiCad/9.0/projects")
-    _DEFAULT_APP_PATH = "C:/Program Files/KiCad/10.0/"
+    _DEFAULT_USER_DIR = next(
+        (d for d in (os.path.expanduser("~/Documents/KiCad"), os.path.expanduser("~/KiCad"))
+         if os.path.isdir(d)),
+        os.path.expanduser("~/Documents/KiCad"),
+    )
+    _DEFAULT_APP_PATH = ""  # empty = detect the installed KiCad, see below
 elif system == "Linux":
     _DEFAULT_USER_DIR = os.path.expanduser("~/KiCad")
     _DEFAULT_APP_PATH = "/usr/share/kicad"
@@ -64,7 +83,7 @@ else:
 # kicad-mcp.json next to BASE_DIR (or KICAD_MCP_CONFIG); created with defaults if missing.
 CONFIG_FILE = os.environ.get("KICAD_MCP_CONFIG") or os.path.join(BASE_DIR, "kicad-mcp.json")
 _DEFAULT_CONFIG = {
-    "KICAD_APP_PATH": _DEFAULT_APP_PATH,
+    "KICAD_APP_PATH": _DEFAULT_APP_PATH,  # "" = automatic
     "KICAD_USER_DIR": _DEFAULT_USER_DIR,
     "SEARCH_PATHS": [],
     "DATA_DIR": "data",
@@ -83,6 +102,22 @@ except Exception as e:
     print(f"[Warning] Could not load or create {CONFIG_FILE}: {e}", file=sys.stderr)
 
 
+def cli(argv: list[str]) -> int:
+    """set values in kicad-mcp.json"""
+    with open(CONFIG_FILE, encoding="utf-8") as f:  
+        data = json.load(f)
+    for arg in argv[1:]:
+        key, sep, value = arg.partition("=")
+        if not sep or key not in _DEFAULT_CONFIG:
+            print(f"unknown setting: {arg} (known: {', '.join(_DEFAULT_CONFIG)})")
+            return 1
+        data[key] = value
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    print(f"updated {CONFIG_FILE}")
+    return 0
+
+
 def _path(value: str) -> str:
     """Expand ~ and %VARS%; relative paths are taken relative to BASE_DIR."""
     value = os.path.expandvars(os.path.expanduser(value))
@@ -91,7 +126,7 @@ def _path(value: str) -> str:
 
 KICAD_USER_DIR = os.path.expanduser(_config["KICAD_USER_DIR"])
 # KiCad installation (kicad-cli, ngspice)
-KICAD_APP_PATH = _config["KICAD_APP_PATH"]
+KICAD_APP_PATH = _config["KICAD_APP_PATH"] or (_detect_kicad_app_path() if system == "Windows" else "")
 DATA_DIR = _path(_config["DATA_DIR"])
 RAG_CACHE_DIR = _path(_config["RAG_CACHE_DIR"])
 LOG_FILE = _path(_config["LOG_FILE"]) if _config["LOG_FILE"] else ""
