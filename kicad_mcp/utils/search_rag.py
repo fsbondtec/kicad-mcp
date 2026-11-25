@@ -1,19 +1,16 @@
 import json
 import sqlite3
 from pathlib import Path
-import faiss  
+import faiss
 from sentence_transformers import SentenceTransformer
 
+from kicad_mcp.config import RAG_CACHE_DIR
 
-
-CACHE_DIR     = Path(__file__).parent.parent.parent / "rag_cache"
+CACHE_DIR     = Path(RAG_CACHE_DIR)
 DB_FILE       = CACHE_DIR / "kicad_data.db"
 FAISS_FILE    = CACHE_DIR / "kicad_index.faiss"
-_DATA_DIR     = Path(__file__).parent.parent.parent / "data"
-_PDF_DIR      = _DATA_DIR / "datasheets"
-_MARKDOWN_DIR = _DATA_DIR / "markdown"
 
-_model: SentenceTransformer | None = None
+_model = None
 _index = None
 
 def _load():
@@ -23,7 +20,10 @@ def _load():
         return
 
     if not FAISS_FILE.exists() or not DB_FILE.exists():
-        raise FileNotFoundError("RAG index not found. Run update_db.py first.")
+        raise FileNotFoundError(
+            "RAG index not found. Build it with update_db.bat next to kicad-mcp.exe "
+            "(or 'kicad-mcp.exe --update-db')."
+        )
 
     _model = SentenceTransformer("nomic-ai/nomic-embed-text-v1.5", trust_remote_code=True)
     _index = faiss.read_index(str(FAISS_FILE))

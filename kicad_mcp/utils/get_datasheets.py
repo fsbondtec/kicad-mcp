@@ -12,7 +12,9 @@ import sys
 from kicad_mcp.utils.kicad_utils import find_kicad_projects;
 from kicad_mcp.utils.file_utils import get_project_files;
 
-_DATA_DIR     = Path(__file__).parent.parent.parent / "data"
+from kicad_mcp.config import DATA_DIR
+
+_DATA_DIR     = Path(DATA_DIR)
 DATASHEET_DIR = _DATA_DIR / "datasheets"
 MARKDOWN_DIR  = _DATA_DIR / "markdown"
 IMAGE_DIR     = MARKDOWN_DIR / "img"

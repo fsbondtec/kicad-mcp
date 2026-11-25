@@ -5,6 +5,7 @@ MCP server creation and configuration.
 import atexit
 import os
 import signal
+import sys
 import logging
 import functools
 from typing import Callable
@@ -177,13 +178,26 @@ def cleanup_handler() -> None:
 
 def setup_logging() -> None:
     """Configure logging for the server."""
+    from kicad_mcp.config import LOG_FILE
+
+    handlers = [logging.StreamHandler()]
+    if LOG_FILE:
+        handlers.append(logging.FileHandler(LOG_FILE, mode="w", encoding="utf-8"))
     logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        handlers=handlers,
     )
 
 
 def main() -> None:
-    """Start the KiCad MCP server (blocking)."""
+    """Start the KiCad MCP server (blocking); with --update-db rebuild the datasheet index and exit."""
+    if "--update-db" in sys.argv:
+        from kicad_mcp.utils.update_db import sync_database
+
+        sync_database()
+        return
+
     setup_logging()
     logging.info("Starting KiCad MCP server...")
 

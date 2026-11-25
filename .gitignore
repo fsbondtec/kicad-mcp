@@ -76,3 +76,6 @@ fp-info-cache
 *.kicad_sch.lck
 *.kicad_pcb.lck
 *.kicad_pro.lck
+
+# Local server config (paths), created on first start
+kicad-mcp.json

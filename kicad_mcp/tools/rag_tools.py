@@ -1,6 +1,7 @@
 from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
+from kicad_mcp.config import DATA_DIR
 from kicad_mcp.utils.search_rag import search
 
 
@@ -72,10 +73,12 @@ def register_rag_tools(mcp: FastMCP) -> None:
         visually inspect the diagram, graph, pinout or table shown there.
 
         Args:
-            image_path: Absolute path to the image file as shown in the
+            image_path: Path to the image file exactly as shown in the
                         [Referenzbild: ...] marker.
         """
         path = Path(image_path)
+        if not path.exists():
+            path = Path(DATA_DIR) / "markdown" / "img" / path.name
         if not path.exists():
             raise FileNotFoundError(f"Image not found: {image_path}")
 

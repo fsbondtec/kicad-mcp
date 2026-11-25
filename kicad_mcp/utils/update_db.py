@@ -1,3 +1,4 @@
+"""Builds the RAG index: datasheets of the KiCad projects -> markdown -> FAISS + SQLite."""
 import sys
 import hashlib
 import sqlite3
@@ -10,8 +11,10 @@ from sentence_transformers import SentenceTransformer
 from kicad_mcp.utils.chunking_utils import chunk_file
 from kicad_mcp.utils.get_datasheets import run_pipeline
 
-MARKDOWN_DIR  = Path(__file__).parent.parent / "data" / "markdown"
-CACHE_DIR     = Path(__file__).parent.parent / "rag_cache"
+from kicad_mcp.config import DATA_DIR, RAG_CACHE_DIR
+
+MARKDOWN_DIR  = Path(DATA_DIR) / "markdown"
+CACHE_DIR     = Path(RAG_CACHE_DIR)
 DB_FILE       = CACHE_DIR / "kicad_data.db"
 FAISS_FILE    = CACHE_DIR / "kicad_index.faiss"
 
@@ -54,7 +57,7 @@ def sync_database():
     print("start faiss + sql Lite", file=sys.stderr)
     init_system()
 
-    mapping_file = Path(__file__).parent.parent / "data" / "datasheets" / "url_mapping.json"
+    mapping_file = Path(DATA_DIR) / "datasheets" / "url_mapping.json"
     url_mapping = {}
     if mapping_file.exists():
         with open(mapping_file, "r", encoding="utf-8") as f:
@@ -145,6 +148,3 @@ def sync_database():
 
     conn.close()
     print(f"sync completed: {updated_count} file(s) updated", file=sys.stderr)
-
-if __name__ == "__main__":
-    sync_database()

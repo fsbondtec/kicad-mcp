@@ -3,7 +3,9 @@ from pathlib import Path
 import re
 import sys
 
-MARKDOWN_DIR  = Path(__file__).parent.parent.parent / "data" / "markdown"
+from kicad_mcp.config import DATA_DIR
+
+MARKDOWN_DIR  = Path(DATA_DIR) / "markdown"
 
 headers_to_split_on = [
     ("#", "Header 1"),

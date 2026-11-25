@@ -40,53 +40,69 @@ import sys
 # Returns 'Darwin' (macOS), 'Windows', 'Linux', or other
 system = platform.system()
 
-# Platform-specific default paths and Claude Extensions Settings directory
+# Platform-specific default paths
 if system == "Darwin":  # macOS
-    _CLAUDE_EXTENSIONS_DIR = os.path.expanduser("~/Library/Application Support/Claude/Claude Extensions Settings")
     _DEFAULT_USER_DIR = os.path.expanduser("~/Documents/KiCad")
     _DEFAULT_APP_PATH = "/Applications/KiCad/KiCad.app"
 elif system == "Windows":
-    appdata = os.environ.get("APPDATA") or os.path.expanduser("~/AppData/Roaming")
-    _CLAUDE_EXTENSIONS_DIR = os.path.join(appdata, "Claude", "Claude Extensions Settings")
     _DEFAULT_USER_DIR = os.path.expanduser("~/KiCad/9.0/projects")
     _DEFAULT_APP_PATH = "C:/Program Files/KiCad/10.0/"
 elif system == "Linux":
-    _CLAUDE_EXTENSIONS_DIR = os.path.expanduser("~/.config/Claude/Claude Extensions Settings")
     _DEFAULT_USER_DIR = os.path.expanduser("~/KiCad")
     _DEFAULT_APP_PATH = "/usr/share/kicad"
 else:
-    _CLAUDE_EXTENSIONS_DIR = os.path.expanduser("~/.config/Claude/Claude Extensions Settings")
     _DEFAULT_USER_DIR = os.path.expanduser("~/Documents/KiCad")
     _DEFAULT_APP_PATH = "/Applications/KiCad/KiCad.app"
 
-# Load kicad-mcp-config.json from Claude Extensions Settings directory (KICAD_USER_DIR only)
-_MCP_CONFIG_FILE = os.path.join(_CLAUDE_EXTENSIONS_DIR, "kicad-mcp-config.json")
-_mcp_config = {
+# Base directory: folder of the exe when frozen (PyInstaller), else the repo root.
+# The config file, data/ and rag_cache/ live here unless the config says otherwise.
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# kicad-mcp.json next to BASE_DIR (or KICAD_MCP_CONFIG); created with defaults if missing.
+CONFIG_FILE = os.environ.get("KICAD_MCP_CONFIG") or os.path.join(BASE_DIR, "kicad-mcp.json")
+_DEFAULT_CONFIG = {
+    "KICAD_APP_PATH": _DEFAULT_APP_PATH,
     "KICAD_USER_DIR": _DEFAULT_USER_DIR,
+    "SEARCH_PATHS": [],
+    "DATA_DIR": "data",
+    "RAG_CACHE_DIR": "rag_cache",
+    "LOG_FILE": "",
 }
+_config = dict(_DEFAULT_CONFIG)
 try:
-    if os.path.isfile(_MCP_CONFIG_FILE):
-        with open(_MCP_CONFIG_FILE, "r", encoding="utf-8") as _f:
-            _mcp_config.update(json.load(_f))
+    if os.path.isfile(CONFIG_FILE):
+        with open(CONFIG_FILE, "r", encoding="utf-8") as _f:
+            _config.update(json.load(_f))
     else:
-        os.makedirs(_CLAUDE_EXTENSIONS_DIR, exist_ok=True)
-        with open(_MCP_CONFIG_FILE, "w", encoding="utf-8") as _f:
-            json.dump(_mcp_config, _f, indent=2)
+        with open(CONFIG_FILE, "w", encoding="utf-8") as _f:
+            json.dump(_DEFAULT_CONFIG, _f, indent=2)
 except Exception as e:
-    print(f"[Warning] Could not load or save config file: {e}", file=sys.stderr)
+    print(f"[Warning] Could not load or create {CONFIG_FILE}: {e}", file=sys.stderr)
 
-KICAD_USER_DIR = _mcp_config.get("KICAD_USER_DIR", _DEFAULT_USER_DIR)
-# KiCad installation (kicad-cli, ngspice) is set here only
-KICAD_APP_PATH = _DEFAULT_APP_PATH
 
-# Additional search paths from environment variable KICAD_SEARCH_PATHS
-# Users can specify custom project locations as comma-separated paths
+def _path(value: str) -> str:
+    """Expand ~ and %VARS%; relative paths are taken relative to BASE_DIR."""
+    value = os.path.expandvars(os.path.expanduser(value))
+    return value if os.path.isabs(value) else os.path.join(BASE_DIR, value)
+
+
+KICAD_USER_DIR = os.path.expanduser(_config["KICAD_USER_DIR"])
+# KiCad installation (kicad-cli, ngspice)
+KICAD_APP_PATH = _config["KICAD_APP_PATH"]
+DATA_DIR = _path(_config["DATA_DIR"])
+RAG_CACHE_DIR = _path(_config["RAG_CACHE_DIR"])
+LOG_FILE = _path(_config["LOG_FILE"]) if _config["LOG_FILE"] else ""
+
+# Additional project search paths: SEARCH_PATHS from the config file plus the
+# comma-separated environment variable KICAD_SEARCH_PATHS
 ADDITIONAL_SEARCH_PATHS = []
-env_search_paths = os.environ.get("KICAD_SEARCH_PATHS", "")
-if env_search_paths:
-    for path in env_search_paths.split(","):
-        expanded_path = os.path.expanduser(path.strip())  # Expand ~ and variables
-        if os.path.exists(expanded_path):  # Only add existing directories
+for path in list(_config["SEARCH_PATHS"]) + os.environ.get("KICAD_SEARCH_PATHS", "").split(","):
+    if path.strip():
+        expanded_path = os.path.expandvars(os.path.expanduser(path.strip()))
+        if os.path.exists(expanded_path) and expanded_path not in ADDITIONAL_SEARCH_PATHS:
             ADDITIONAL_SEARCH_PATHS.append(expanded_path)
 
 # Auto-detect common project locations for convenient project discovery
