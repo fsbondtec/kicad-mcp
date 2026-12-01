@@ -200,6 +200,17 @@ def main() -> None:
 
     setup_logging()
     logging.info("Starting KiCad MCP server...")
+    from kicad_mcp.config import CONFIG_FILE, KICAD_APP_PATH
+    from kicad_mcp.utils.cli_drc import find_kicad_cli
+
+    kicad_cli = find_kicad_cli()
+    if kicad_cli:
+        logging.info(f"KiCad: {KICAD_APP_PATH or '(not set)'}, kicad-cli: {kicad_cli}")
+    else:
+        logging.warning(
+            f"kicad-cli not found (KICAD_APP_PATH: {KICAD_APP_PATH or 'not set, none detected'}). "
+            f"Set KICAD_APP_PATH in {CONFIG_FILE}"
+        )
 
     server = create_server()
 
