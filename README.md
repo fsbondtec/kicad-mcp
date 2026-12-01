@@ -272,4 +272,6 @@ If you're still not able to troubleshoot, please open a Github issue.
 
 ## License
 
-This project is open source under the MIT license.
+Copyright (c) 2025-2026 F&S Bondtec. Released under the [MIT license](LICENSE).
+
+This project started as a fork of [lamaalrajih/kicad-mcp](https://github.com/lamaalrajih/kicad-mcp) by Lama Al Rajih and has since been largely rewritten and extended (SPICE simulation, standalone build, installer, ...). Parts of the original code remain, so the original copyright notice is kept in [LICENSE](LICENSE) as required by the MIT license.

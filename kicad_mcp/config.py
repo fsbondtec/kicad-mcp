@@ -55,7 +55,7 @@ def _detect_kicad_app_path() -> str:
             found.append((version[-1] == 99, version, d))  # stable sorts before nightly
     return min(found, key=lambda f: (f[0], [-v for v in f[1]]))[2] if found else ""
 
-# Platform-specific default paths
+# default paths
 if system == "Darwin":  # macOS
     _DEFAULT_USER_DIR = os.path.expanduser("~/Documents/KiCad")
     _DEFAULT_APP_PATH = "/Applications/KiCad/KiCad.app"
@@ -65,7 +65,7 @@ elif system == "Windows":
          if os.path.isdir(d)),
         os.path.expanduser("~/Documents/KiCad"),
     )
-    _DEFAULT_APP_PATH = ""  # empty = detect the installed KiCad, see below
+    _DEFAULT_APP_PATH = ""  
 elif system == "Linux":
     _DEFAULT_USER_DIR = os.path.expanduser("~/KiCad")
     _DEFAULT_APP_PATH = "/usr/share/kicad"

@@ -9,10 +9,10 @@ description = "Model Context Protocol (MCP) server for KiCad electronic design a
 readme = "README.md"
 license = { text = "MIT" }
 authors = [
-    { name = "KiCad MCP Contributors" }
+    { name = "F&S Bondtec" }
 ]
 maintainers = [
-    { name = "KiCad MCP Contributors" }
+    { name = "F&S Bondtec" }
 ]
 keywords = [
     "kicad",

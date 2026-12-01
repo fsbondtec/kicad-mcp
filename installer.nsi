@@ -1,7 +1,5 @@
 ; NSIS installer for the KiCad MCP server (packs the PyInstaller output in dist\kicad-mcp\).
 ;
-; Build after PyInstaller, in the repo folder:
-;   "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=0.1.0 installer.nsi
 ; Output: dist\kicad-mcp-setup-<VERSION>.exe
 ;
 ; Per-user install (no admin): the server writes kicad-mcp.json, data\ and rag_cache\ next to
@@ -11,6 +9,7 @@ Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
 
 !ifndef VERSION
   !define VERSION "0.1.0"
@@ -34,12 +33,13 @@ SetCompressor /SOLID lzma
 !define MUI_FINISHPAGE_TEXT "${APP} is installed. Restart your AI assistant to load the server.$\r$\n$\r$\nThe datasheet database can also be built later from the start menu (KiCad MCP > Update datasheet database)."
 
 Var ProjectsDir  ; KICAD_USER_DIR for a fresh kicad-mcp.json
+Var KicadDir     ; KICAD_APP_PATH for a fresh kicad-mcp.json
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
-; second directory page: the KiCad projects folder (skipped on updates, see ProjectsPagePre)
+; second directory page: the KiCad projects folder 
 !define MUI_PAGE_CUSTOMFUNCTION_PRE ProjectsPagePre
 !define MUI_DIRECTORYPAGE_VARIABLE $ProjectsDir
 !define MUI_PAGE_HEADER_TEXT "KiCad projects folder"
@@ -47,13 +47,22 @@ Var ProjectsDir  ; KICAD_USER_DIR for a fresh kicad-mcp.json
 !define MUI_DIRECTORYPAGE_TEXT_TOP "The server searches this folder and all its subfolders for KiCad projects. More folders can be added later in kicad-mcp.json (SEARCH_PATHS)."
 !define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Projects folder"
 !insertmacro MUI_PAGE_DIRECTORY
+; third directory page: the KiCad installation (kicad-cli, ngspice), skipped on updates
+!define MUI_PAGE_CUSTOMFUNCTION_PRE ProjectsPagePre
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE KicadPageLeave
+!define MUI_DIRECTORYPAGE_VARIABLE $KicadDir
+!define MUI_PAGE_HEADER_TEXT "KiCad installation"
+!define MUI_PAGE_HEADER_SUBTEXT "Which KiCad installation should the server use?"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "The server runs kicad-cli (exports, DRC) and ngspice (simulation) from this KiCad installation. The newest installed KiCad was preselected. The folder must contain bin\kicad-cli.exe. It can be changed later in kicad-mcp.json (KICAD_APP_PATH)."
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "KiCad installation folder"
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-; register the server in one client via the exe (kicad_mcp/connect.py), no console window
+; register the server in one client via the exe, no console window
 !macro Connect CLIENT
   nsExec::ExecToLog '"$INSTDIR\kicad-mcp.exe" connect --client ${CLIENT}'
   Pop $0
@@ -84,7 +93,6 @@ Var ProjectsDir  ; KICAD_USER_DIR for a fresh kicad-mcp.json
 Section "KiCad MCP server (required)" SecCore
   SectionIn RO
   !insertmacro WaitUntilNotRunning  ; update over a running server
-  ; explicit list: never ship a kicad-mcp.json, data\ or rag_cache\ left in dist\ from testing
   SetOutPath "$INSTDIR"
   File "dist\kicad-mcp\kicad-mcp.exe"
   File "dist\kicad-mcp\update_db.bat"
@@ -92,9 +100,9 @@ Section "KiCad MCP server (required)" SecCore
   File /r "dist\kicad-mcp\_internal\*"
   SetOutPath "$INSTDIR"
 
-  ; fresh install only: write the chosen projects folder (Python writes the JSON, see config.cli)
+  ; fresh install only: write the chosen folders (Python writes the JSON, see config.cli)
   ${IfNot} ${FileExists} "$INSTDIR\kicad-mcp.json"
-    nsExec::ExecToLog '"$INSTDIR\kicad-mcp.exe" config "KICAD_USER_DIR=$ProjectsDir"'
+    nsExec::ExecToLog '"$INSTDIR\kicad-mcp.exe" config "KICAD_USER_DIR=$ProjectsDir" "KICAD_APP_PATH=$KicadDir"'
     Pop $0
   ${EndIf}
 
@@ -142,6 +150,7 @@ Function .onInit
   ${Else}
     StrCpy $ProjectsDir "$DOCUMENTS\KiCad"
   ${EndIf}
+  Call DetectKicad
 
   ${IfNot} ${FileExists} "$APPDATA\Claude\*.*"
     FindFirst $0 $1 "$LOCALAPPDATA\Packages\Claude_*"  ; Microsoft Store variant
@@ -167,6 +176,56 @@ Function ProjectsPagePre
   ${EndIf}
 FunctionEnd
 
+; newest KiCad under Program Files with bin\kicad-cli.exe, stable before nightly (x.99),
+; same rule as _detect_kicad_app_path in config.py
+Function DetectKicad
+  StrCpy $KicadDir ""
+  StrCpy $R3 ""  ; newest stable version
+  StrCpy $R4 ""  ; newest nightly version
+  FindFirst $R0 $R1 "$PROGRAMFILES64\KiCad\*"
+  ${DoWhile} $R1 != ""
+    ${If} ${FileExists} "$PROGRAMFILES64\KiCad\$R1\bin\kicad-cli.exe"
+      StrCpy $R2 $R1 "" -3
+      ${If} $R2 == ".99"
+        ${If} $R4 == ""
+          StrCpy $R4 $R1
+        ${Else}
+          ${VersionCompare} $R1 $R4 $R5
+          ${If} $R5 == 1
+            StrCpy $R4 $R1
+          ${EndIf}
+        ${EndIf}
+      ${ElseIf} $R3 == ""
+        StrCpy $R3 $R1
+      ${Else}
+        ${VersionCompare} $R1 $R3 $R5
+        ${If} $R5 == 1
+          StrCpy $R3 $R1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    FindNext $R0 $R1
+  ${Loop}
+  FindClose $R0
+
+  ${If} $R3 != ""
+    StrCpy $KicadDir "$PROGRAMFILES64\KiCad\$R3"
+  ${ElseIf} $R4 != ""
+    StrCpy $KicadDir "$PROGRAMFILES64\KiCad\$R4"
+  ${Else}
+    StrCpy $KicadDir "$PROGRAMFILES64\KiCad"  ; nothing found: the user has to pick it
+  ${EndIf}
+FunctionEnd
+
+Function KicadPageLeave
+  ${IfNot} ${FileExists} "$KicadDir\bin\kicad-cli.exe"
+    MessageBox MB_YESNO|MB_ICONEXCLAMATION \
+      "$KicadDir\bin\kicad-cli.exe was not found.$\r$\nDRC, exports and the simulation will not work with this folder.$\r$\n$\r$\nContinue anyway?" \
+      /SD IDYES IDYES +2
+    Abort
+  ${EndIf}
+FunctionEnd
+
 Function RunUpdateDb
   ExecShell "" "$INSTDIR\update_db.bat"
 FunctionEnd
@@ -181,7 +240,7 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR\_internal"
 
-  ; user files: kept unless the user explicitly says yes (silent uninstall keeps them)
+  ; user files: kept unless the user explicitly says yes 
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
     "Also delete the configuration (kicad-mcp.json) and the datasheet database (data, rag_cache)?" \
     /SD IDNO IDNO keep_user_files
