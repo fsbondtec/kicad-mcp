@@ -5,7 +5,7 @@ Project management tools for KiCad.
 import os
 import logging
 from typing import Dict, List, Any
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 import platform
 import subprocess
 
