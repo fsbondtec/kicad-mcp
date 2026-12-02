@@ -4,8 +4,8 @@ This guide provides detailed information for developers who want to modify or ex
 
 ## Development Environment Setup
 
-1. **Set up your Python environment** (see [README](../README.md#build) for the full walkthrough):
-   ```bash
+1. **Set up your Python environment** (see [README](../README.md#build-from-source) for the full walkthrough):
+   ```powershell
    # uv
    uv sync
 
@@ -16,14 +16,16 @@ This guide provides detailed information for developers who want to modify or ex
    ```
 
 2. **Run the server**:
-   ```bash
-   python main.py
+   ```powershell
+   uv run kicad-mcp
    ```
 
 3. **Use the MCP Inspector** for debugging:
-   ```bash
-   npx @modelcontextprotocol/inspector uv --directory . run main.py
+   ```powershell
+   npx @modelcontextprotocol/inspector uv run kicad-mcp
    ```
+
+With conda, leave out `uv run` in all commands of this guide.
 
 ## Project Structure
 
@@ -31,12 +33,14 @@ The KiCad MCP Server follows a modular architecture:
 
 ```
 kicad-mcp/
-├── main.py                                             # Entry point
+├── main.py                                             # Entry point (server, connect, config, --update-db)
 ├── kicad_mcp/                                          # Main package
 │   ├── __init__.py
 │   ├── server.py                                       # Server creation and setup
-│   ├── config.py                                       # Configuration settings
+│   ├── config.py                                       # Settings from kicad-mcp.json, `config` command
+│   ├── connect.py                                      # `connect`/`disconnect`: register the server in MCP clients
 │   ├── context.py                                      # Lifespan context management
+│   ├── prompts/                                        # Prompt templates (none yet)
 │   ├── resources/                                      # Resource handlers
 │   │   ├── __init__.py
 │   │   ├── projects.py                                 # Project listing resources
@@ -47,7 +51,7 @@ kicad-mcp/
 │   │   ├── __init__.py
 │   │   ├── project_tools.py                            # Project management tools
 │   │   ├── drc_tools.py                                # DRC check tools
-│   │   ├── graph_tools.py                              # Analyse schematic/PCB in graph structure, path highlighting
+│   │   ├── graph_tools.py                              # Analyse schematic/PCB in graph structure, path highlighting, get_svg
 │   │   ├── spice_tools.py                              # SPICE simulation UI and run_simulation
 │   │   └── rag_tools.py                                # Datasheet search tools
 │   └── utils/                                          # Utility functions
@@ -68,9 +72,10 @@ kicad-mcp/
 │       │   ├── ui.py                                   # prefab_ui view of the simulation UI
 │       │   └── runner.py                               # Run a deck through ngspice, format the result
 │       ├── svg_utils.py                                # SVG plotting and path highlighting
-│       ├── svg_file_server.py                          # Local HTTP server for SVG previews
+│       ├── svg_file_server.py                          # read_svg for the SVG viewer (get_svg), no HTTP server
 │       ├── get_datasheets.py                           # Datasheet download pipeline
 │       ├── chunking_utils.py                           # Markdown chunking for RAG
+│       ├── update_db.py                                # Build/update the datasheet index (--update-db)
 │       ├── search_rag.py                               # FAISS-backed datasheet search
 │       └── env.py                                      # Environment variable handling
 ```
@@ -84,7 +89,7 @@ Resources provide read-only data to the LLM. To add a new resource:
 1. Add your function to an existing resource file or create a new one in `kicad_mcp/resources/`:
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 def register_my_resources(mcp: FastMCP) -> None:
     """Register my custom resources with the MCP server."""
@@ -122,7 +127,7 @@ Tools are functions that perform actions or computations. To add a new tool:
 
 ```python
 from typing import Dict, Any
-from mcp.server.fastmcp import FastMCP, Context
+from fastmcp import FastMCP
 
 def register_my_tools(mcp: FastMCP) -> None:
     """Register my custom tools with the MCP server."""
@@ -139,9 +144,7 @@ def register_my_tools(mcp: FastMCP) -> None:
         """
         
         # Implementation goes here
-        
-        # Complete progress
-        
+
         return {
             "success": True,
             "message": "Operation completed successfully",
@@ -167,7 +170,7 @@ Prompts are reusable templates for common interactions. To add a new prompt:
 1. Add your function to an existing prompt file or create a new one in `kicad_mcp/prompts/`:
 
 ```python
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 def register_my_prompts(mcp: FastMCP) -> None:
     """Register my custom prompts with the MCP server."""
@@ -206,25 +209,26 @@ def create_server() -> FastMCP:
 
 Run the whole suite from the project folder:
 
-```bash
-pytest
+```powershell
+uv run pytest
 ```
 
-Tests that need KiCad carry markers, so the suite also runs on a machine without KiCad:
+Every run measures coverage and fails below 40 % (`pyproject.toml`); add `--no-cov` when you run only part of the suite. Tests that need KiCad carry markers, so the suite also runs on a machine without KiCad:
 
 | Marker | Meaning |
 |--------|---------|
 | `requires_kicad` | Needs `kicad-cli` and ngspice of the KiCad installation in `KICAD_APP_PATH`; skipped when `kicad-cli` is not found |
 | `slow` | Takes more than a few seconds |
 
-```bash
-pytest -m "not requires_kicad"
+```powershell
+# Without KiCad
+uv run pytest --no-cov -m "not requires_kicad"
 
 # One file or class
-pytest --no-cov tests/test_spice_runner.py::TestPassband
+uv run pytest --no-cov tests/test_spice_runner.py::TestPassband
 
 # Show every test name
-pytest -v
+uv run pytest -v
 ```
 
 The SPICE simulation is covered by:
@@ -244,7 +248,7 @@ When you fix a bug, add a test that fails without the fix.
 For debugging, use:
 
 1. The Python debugger (pdb)
-2. Output to stderr - `print(..., file=sys.stderr)` or `logging` - which ends up in the Claude Desktop server log (`%APPDATA%\Claude\logs\mcp-server-kicad.log`).
+2. Output to stderr - `print(..., file=sys.stderr)` or `logging` - which ends up in the Claude Desktop server log (`%LOCALAPPDATA%\Claude\Logs\mcp-server-kicad.log`).
 3. The MCP Inspector tool
 
 ## Performance Considerations

@@ -4,14 +4,13 @@ Netlist extraction, graph creation anf analysis of project
 
 import json
 import os
-import urllib.parse
 from typing import Dict, Any
 from fastmcp import FastMCP
 from fastmcp.apps import AppConfig
 
 from kicad_mcp.utils.svg_utils import draw_path_to_svg, build_svg_map_from_project_files, plot_svg_schematic, plot_svg_pcb, draw_path_to_pcb_svg
 from kicad_mcp.utils.file_utils import get_project_files, find_component_sheets
-from kicad_mcp.utils.svg_file_server import IMAGE_VIEW_URI, FILE_SERVER_PORT, start_or_update_file_server
+from kicad_mcp.utils.svg_file_server import IMAGE_VIEW_URI, read_svg
 from kicad_mcp.utils.schematic_cache import get_graph_data
 
 
@@ -284,7 +283,7 @@ def register_graph_tools(mcp: FastMCP) -> None:
             max_depth (int): Maximum component hops in path finding.
             ignore_power (bool): If True, ignore power connections.
             svg_stroke_color (str, optional): Hex color for the path highlight. Defaults to "#FF4400".
-            svg_stroke_width (float, optional): Stroke weight for the path highlight. Defaults to 0.4.
+            svg_stroke_width (float, optional): Stroke weight for the path highlight. Defaults to 1.0.
 
         Returns:
             str: JSON payload for the SVG viewer.
@@ -365,19 +364,9 @@ def register_graph_tools(mcp: FastMCP) -> None:
             if not written:
                 return json.dumps({"error": "SVG files were not written to disk."})
 
-            project_root = os.path.dirname(os.path.abspath(project_path))
-            server_root  = start_or_update_file_server(project_root)
-
-            def make_url(svg_file: str) -> str:
-                rel = os.path.relpath(svg_file, server_root).replace("\\", "/")
-                path = "/".join(urllib.parse.quote(p) for p in rel.split("/"))
-                cache_bust = os.stat(svg_file).st_mtime_ns
-                return f"http://localhost:{FILE_SERVER_PORT}/{path}?v={cache_bust}"
-
-            urls  = [make_url(p) for p in written]
             names = [os.path.basename(p) for p in written]
 
-            return json.dumps({"urls": urls, "names": names, "summary": summary})
+            return json.dumps({"paths": written, "names": names, "summary": summary})
 
         except FileNotFoundError as e:
             return json.dumps({"error": f"File not found: {str(e)}"})
@@ -403,8 +392,8 @@ def register_graph_tools(mcp: FastMCP) -> None:
         Args:
             project_path (str): Path to the KiCad project file (.kicad_pro).
             path_nets (list): A list of net names (strings) that should be highlighted.
-            svg_stroke_color (str, optional): Hex color for the path highlight. Defaults to "#FF4400".
-            svg_stroke_width (float, optional): Stroke weight for the path highlight. Defaults to 1.0.
+            svg_stroke_color (str, optional): Hex color for the path highlight. Defaults to "#FF1493".
+            svg_stroke_width (float, optional): Stroke weight for the path highlight. Defaults to 2.0.
 
         Returns:
             str: JSON payload for the SVG viewer.
@@ -456,15 +445,8 @@ def register_graph_tools(mcp: FastMCP) -> None:
                 summary_parts.append(f"Exists but unrouted: {', '.join(unrouted)}")
             summary = " | ".join(summary_parts)
 
-            project_root = os.path.dirname(os.path.abspath(project_path))
-            server_root  = start_or_update_file_server(project_root)
-            rel = os.path.relpath(svg_path, server_root).replace("\\", "/")
-            path = "/".join(urllib.parse.quote(p) for p in rel.split("/"))
-            cache_bust = os.stat(svg_path).st_mtime_ns
-            url = f"http://localhost:{FILE_SERVER_PORT}/{path}?v={cache_bust}"
-
             return json.dumps({
-                "urls": [url],
+                "paths": [svg_path],
                 "names": [os.path.basename(svg_path)],
                 "summary": summary,
                 "highlighted": highlighted,
@@ -480,3 +462,9 @@ def register_graph_tools(mcp: FastMCP) -> None:
                 "error": str(e),
                 "traceback": traceback.format_exc(),
             })
+
+    @mcp.tool(app=AppConfig(resource_uri=IMAGE_VIEW_URI, visibility=["app"]), output_schema=None)
+    def get_svg(svg_path: str) -> str:
+        """Backend of the SVG viewer: SVG text of an .svg file in a KiCad project folder
+        (or its CAM folder), e.g. one written by a highlight tool. Only the viewer calls it."""
+        return read_svg(svg_path)

@@ -1,82 +1,66 @@
-# KiCad Design Rule Check (DRC) Guide
+# Design Rule Check (DRC) Guide
 
-This guide explains how to use the Design Rule Check (DRC) features in the KiCad MCP Server.
+This guide explains how to use the Design Rule Check (DRC) features of the KiCad MCP Server.
 
 ## Overview
 
-The Design Rule Check (DRC) functionality allows you to:
+The DRC functionality allows you to:
 
 1. Run DRC checks on your KiCad PCB designs
 2. Get detailed reports of violations
 3. Track your progress over time as you fix issues
 4. Compare current results with previous checks
 
-It does this all by using the `kicad-cli` command-line tool to run DRC checks without requiring a running instance of KiCad.
+The checks run with `kicad-cli`, so KiCad does not need to be open.
 
 ## Prerequisites
 
-For optimal DRC functionality with KiCad 9.0+, you should have:
+- KiCad 9.0 or newer
+- `kicad-cli` of the installation set by `KICAD_APP_PATH` (or else the one on the system `PATH`), see the [Configuration Guide](configuration.md)
+- A PCB file (`.kicad_pcb`) next to the project file
 
-- KiCad 9.0 or newer installed
-- `kicad-cli` (included with KiCad 9.0+), found in the installation set by `KICAD_APP_PATH` or else on the system PATH
+## MCP Tools and Resources
+
+| Tool / Resource | Description |
+|-----------------|-------------|
+| `run_drc_check(project_path)` | Runs the DRC on the project's PCB and stores the result in the DRC history |
+| `get_drc_history_tool(project_path)` | All stored DRC runs of the project with the trend |
+| `kicad://drc/{project_path}` (resource) | Report of the current DRC: summary, categories, details, recommendations |
+| `kicad://drc/history/{project_path}` (resource) | History report: trend, all runs, progress since the first check |
+
+The history is stored in `%APPDATA%\kicad_mcp\drc_history\` and kept when the server is uninstalled.
 
 ## Using DRC Features
 
 ### Running a DRC Check
 
-To run a DRC check on your KiCad project:
-
-1. In Claude Desktop, select the KiCad MCP server from the tools dropdown
-2. Use the `run_drc_check` tool with your project path:
-
 ```
-Please run a DRC check on my project at /Users/username/Documents/KiCad/my_project/my_project.kicad_pro
+Please run a DRC check on my power supply project.
 ```
 
-The tool will:
-- Use the kicad CLI to run the DRC check
-- Analyze your PCB design for rule violations
-- Generate a comprehensive report
-- Save the results to your DRC history
-- Compare with previous runs (if available)
+The assistant finds the project and calls `run_drc_check`. The tool:
+- Runs the DRC with `kicad-cli`
+- Returns the violations, grouped by category
+- Saves the result in the DRC history
+- Compares it with the previous run, if there is one
 
 ### Viewing DRC Reports
 
-There are two ways to view DRC information:
-
-#### Current DRC Report
-
-To view the current DRC status of your project:
-
 ```
-Show me the DRC report for /Users/username/Documents/KiCad/my_project/my_project.kicad_pro
+Show me the DRC report for my power supply project.
 ```
 
-This will load the `kicad://drc/project_path` resource, showing:
-- Total number of violations
-- Categorized list of issues
-- Violation details with locations
-- Recommendations for fixing common issues
-
-#### DRC History
-
-To see how your project's DRC status has changed over time:
+This shows the total number of violations, the violations by category with their locations, and recommendations for common issues.
 
 ```
-Show me the DRC history for /Users/username/Documents/KiCad/my_project/my_project.kicad_pro
+Show me the DRC history of my power supply project.
 ```
 
-This will load the `kicad://drc/history/project_path` resource, showing:
-- A visual trend of violations over time
-- Table of all DRC check runs
-- Comparison between first and most recent checks
-- Progress indicators
+This shows the trend over time, a table of all runs and how many violations were fixed since the first check.
 
 ## Understanding DRC Results
 
-### Violation Categories
-
-Common DRC violation categories include:
+Common DRC violation categories:
 
 | Category | Description | Common Fixes |
 |----------|-------------|--------------|
@@ -85,25 +69,20 @@ Common DRC violation categories include:
 | Annular Ring | Via rings are too small | Increase via size, adjust PCB manufacturing settings |
 | Drill Size | Holes are too small | Increase drill diameter, check manufacturing capabilities |
 | Silkscreen | Silkscreen conflicts with pads | Adjust silkscreen position, resize text |
-| Courtyard | Component courtyards overlap | Adjust component placement, reduce footprint sizes |
+| Courtyard | Component courtyards overlap | Adjust component placement |
 
-### Integrating with KiCad
+### Working Together with KiCad
 
-The DRC checks are designed to work alongside KiCad's built-in DRC tool:
-
-1. Run the MCP server's DRC check to get an overview and track progress
-2. Use KiCad's built-in DRC for interactive fixes (which highlight the exact location in the editor)
-3. Re-run the MCP server's DRC to verify your fixes and update the history
+1. Run the DRC through the assistant to get an overview and track progress
+2. Use KiCad's built-in DRC for interactive fixes (it highlights the exact location in the editor)
+3. Run the DRC through the assistant again to verify the fixes and update the history
 
 ## Troubleshooting
 
-### DRC Check Fails
+If the DRC check fails:
 
-If the DRC check fails to run:
+1. Check that the project contains a PCB file (`.kicad_pcb`) with the same name as the project
+2. Open the PCB in KiCad to make sure the file is valid
+3. Check that `kicad-cli` is found, see [kicad-cli Not Found](troubleshooting.md#kicad-cli-not-found)
 
-1. Ensure your KiCad project exists at the specified path
-2. Verify that the project contains a PCB file (.kicad_pcb)
-3. Check your KiCad installation: Verify `kicad-cli` is in your PATH or in a standard installation location
-4. Try using the full absolute path to your project file
-
-If you continue to experience issues, check the server logs for more detailed error information.
+The server log shows more details, see the [Troubleshooting Guide](troubleshooting.md).

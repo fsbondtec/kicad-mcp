@@ -2,177 +2,163 @@
 
 [![MCPAmpel](https://img.shields.io/endpoint?url=https://mcpampel.com/badge/fsbondtec/kicad-mcp.json)](https://mcpampel.com/repo/fsbondtec/kicad-mcp)
 
-This guide will help you set up a Model Context Protocol (MCP) server for KiCad. While the examples in this guide often reference Claude Desktop, the server is compatible with **any MCP-compliant client**. You can use it with Claude Desktop, your own custom MCP clients, or any other application that implements the Model Context Protocol.
+A Model Context Protocol (MCP) server for KiCad. It lets an AI assistant find and analyze your KiCad projects, run DRC checks, trace and highlight circuit paths, search component datasheets with a RAG pipeline and simulate circuit blocks with SPICE. It works with Claude Desktop, Claude Code, Cursor, VS Code and **any other MCP-compliant client**.
 
 ## Table of Contents
 
-- [Prerequisites](#prerequisites)
-- [Build](#build)
-- [Understanding MCP Components](#understanding-mcp-components)
+- [Installation](#installation)
+- [Configuration](#configuration)
 - [Feature Highlights](#feature-highlights)
+- [Tools and Resources](#tools-and-resources)
 - [Natural Language Interaction](#natural-language-interaction)
 - [Documentation](#documentation)
-- [Configuration](#configuration)
+- [Understanding MCP Components](#understanding-mcp-components)
+- [Build from Source](#build-from-source)
+- [Releases](#releases)
 - [Development Guide](#development-guide)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
 
-## Prerequisites
+## Installation
 
-- Windows
-- Python 3.10 or higher
+The server is shipped as a standalone Windows program, Python is not needed.
+
+### Prerequisites
+
+- Windows 10 or 11
 - KiCad 9.0 or higher (its `kicad-cli` and, for the SPICE simulation, its ngspice library are used)
-- [uv](https://docs.astral.sh/uv/) 0.8.0 or higher **or** Miniconda/Anaconda
-- Claude Desktop (or another MCP client; the SPICE simulation form needs a client that displays MCP apps)
+- An MCP client, e.g. Claude Desktop (the SPICE simulation form and the SVG viewer need a client that displays MCP apps)
+- About 3 GB of free memory per running server; every MCP client starts its own instance
 
-## Build
+### Install
 
-### 1. Set Up Your Python Environment
+1. Download `kicad-mcp-setup-<version>.exe` from the [latest release](https://github.com/fsbondtec/kicad-mcp/releases/latest).
+2. Close your AI assistants (Claude Desktop, Claude Code, Cursor, VS Code) and run the installer. No admin rights are needed, it installs to `%LOCALAPPDATA%\Programs\kicad-mcp`.
+3. Follow the installer:
+   - **KiCad projects folder**: the server searches this folder and all its subfolders for KiCad projects.
+   - **KiCad installation**: the newest installed KiCad is preselected; the folder must contain `bin\kicad-cli.exe`.
+   - **Register in AI assistants**: the installer adds the server to the MCP configuration of the selected clients.
+   - **Datasheet database** (optional, last page): builds the index for the datasheet search. It takes several minutes and needs internet, but you can also run it later.
+4. Restart your AI assistant. The server shows up as `kicad`.
 
-First, let's install dependencies and set up our environment. Pick either `uv` (uses `pyproject.toml`; `uv sync` creates the lock file `uv.lock` locally, it is not part of the repository) or `conda` (uses `environment.yml`), both are fully supported.
+The start menu folder **KiCad MCP** contains:
+- **Edit configuration**: opens `kicad-mcp.json`, see [Configuration](#configuration)
+- **Update datasheet database**: rebuilds the datasheet index, e.g. after adding new projects or parts
+- **Uninstall KiCad MCP**
 
-```bash
-# Clone the repository
-git clone https://github.com/fsbondtec/kicad-mcp.git
-cd kicad-mcp
+### Update and uninstall
+
+- **Update**: run the installer of the new version. Your configuration and datasheet database are kept, so the folder pages are skipped.
+- **Uninstall**: via the start menu or Windows *Settings > Apps*. You are asked whether the configuration and the datasheet database should be deleted as well.
+
+### Portable version
+
+Each release also contains `kicad-mcp-<version>-portable.zip` with the same program files. Unzip it to a writable folder and register the server yourself:
+
+```powershell
+.\kicad-mcp.exe connect
 ```
 
-**Option A: uv**
+`kicad-mcp.json` is created with default values on the first start. `kicad-mcp.exe disconnect` removes the registration again.
 
-```bash
-# Create the virtual environment and install dependencies
-uv sync
+## Configuration
 
-# Run all tests (tests that need KiCad are skipped if kicad-cli is not found)
-uv run pytest tests/ -v
+The settings are stored in `kicad-mcp.json` next to `kicad-mcp.exe`. The file is created with default values on the first start. Restart your AI assistant after changing it.
 
-# run server
-uv run kicad-mcp
-```
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `KICAD_USER_DIR` | Folder searched (with subfolders) for KiCad projects | `~\Documents\KiCad`, or `~\KiCad` if only that folder exists |
+| `SEARCH_PATHS` | Additional project folders, as a JSON list | `[]` |
+| `KICAD_APP_PATH` | KiCad installation whose `kicad-cli` and ngspice are used; empty = detect the newest installed KiCad | `""` |
+| `DATA_DIR` | Downloaded datasheets and their converted text | `data` |
+| `RAG_CACHE_DIR` | Datasheet search index | `rag_cache` |
+| `LOG_FILE` | Additional log file; empty = log only to the client's log | `""` |
 
-**Option B: conda**
-
-```bash
-# Create the environment from environment.yml
-conda env create -f environment.yml
-
-# Activate the environment
-conda activate kicad-mcp
-
-# Install package in editable mode
-pip install -e .
-
-# Run all tests
-pytest tests/ -v
-
-# run server
-kicad-mcp
-```
-
-### 2. Configure Your Environment
-
-`KICAD_USER_DIR` defaults to a platform-specific path and is stored in `kicad-mcp-config.json`, auto-created on first run under Claude's "Claude Extensions Settings" folder (`%APPDATA%\Claude\Claude Extensions Settings\` on Windows). Edit that file to point at a different KiCad user directory.
-
-`KICAD_APP_PATH` (the KiCad installation whose `kicad-cli` and ngspice the server uses) is set only in `kicad_mcp/config.py` (`_DEFAULT_APP_PATH`), not in `kicad-mcp-config.json`. Set it there to your KiCad version, e.g. `C:/Program Files/KiCad/9.0/`.
-
-Additional project search directories can be set via the `KICAD_SEARCH_PATHS` environment variable - see [Configuration](#configuration).
-
-
-### 3. Configure an MCP Client
-
-Now, let's configure Claude Desktop to use our MCP server:
-
-1. Create or edit the Claude Desktop configuration file:
-
-```
-mkdir %APPDATA%\Claude
-notepad %APPDATA%\Claude\claude_desktop_config.json
-```
-
-Or change with Claude Desktop under:
-- Files -> Settings -> Developer -> Edit Config 
-
-2. Add the KiCad MCP server to the configuration:
+Relative paths in `DATA_DIR`, `RAG_CACHE_DIR` and `LOG_FILE` are relative to the folder of `kicad-mcp.json`. Use absolute paths for the project folders (`~` for the user folder works there) and for `KICAD_APP_PATH`. Example:
 
 ```json
 {
-    "mcpServers": {
-        "kicad": {
-            "command": "C:/Users/{user}/AppData/Local/miniconda3/envs/kicad-mcp/python.exe",
-            "args": [
-                "/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp/main.py"
-            ]
-        }
-    }
+  "KICAD_APP_PATH": "C:/Program Files/KiCad/9.0",
+  "KICAD_USER_DIR": "C:/Users/me/Documents/KiCad",
+  "SEARCH_PATHS": ["D:/Electronics"],
+  "DATA_DIR": "data",
+  "RAG_CACHE_DIR": "rag_cache",
+  "LOG_FILE": ""
 }
 ```
 
-Replace `/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp` with the actual path to your project directory. If you set up the environment with `uv` instead of `conda`, point `command` at the interpreter uv created instead, e.g. `/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp/.venv/Scripts/python.exe`.
+Single values can also be set from the command line:
 
-### 4. Restart Your MCP Client
+```powershell
+.\kicad-mcp.exe config "KICAD_APP_PATH=C:/Program Files/KiCad/9.0"
+```
 
-Close and reopen your MCP client to load the new configuration.
+Environment variables:
 
-## Understanding MCP Components
+| Variable | Description |
+|----------|-------------|
+| `KICAD_MCP_CONFIG` | Use a different config file instead of `kicad-mcp.json` next to the exe |
+| `KICAD_SEARCH_PATHS` | Comma-separated list of additional project folders, added to `SEARCH_PATHS` |
 
-The Model Context Protocol (MCP) defines three primary ways to provide capabilities:
-
-### Resources vs Tools vs Prompts
-
-**Resources** are read-only data sources that LLMs can reference:
-- Similar to GET endpoints in REST APIs
-- Provide data without performing significant computation
-- Used when the LLM needs to read information
-- Typically accessed programmatically by the client application
-- Example: `kicad://project/{project_path}` returns details about a specific KiCad project
-
-**Tools** are functions that perform actions or computations:
-- Similar to POST/PUT endpoints in REST APIs
-- Can have side effects (like opening applications or generating files)
-- Used when the LLM needs to perform actions in the world
-- Typically invoked directly by the LLM (with user approval)
-- Example: `open_kicad_project(project_path)` launches KiCad with a specific project
-
-**Prompts** are reusable templates for common interactions:
-- Pre-defined conversation starters or instructions
-- Help users articulate common questions or tasks
-- Invoked by user choice (typically from a menu)
-
-For more information on resources vs tools vs prompts, read the [MCP docs](https://modelcontextprotocol.io/docs/concepts/architecture).
+See [Configuration Guide](docs/configuration.md) for more details.
 
 ## Feature Highlights
 
-The KiCad MCP Server provides several key features, each with detailed documentation:
+- **Project Management**: Find, inspect and open your KiCad projects
+  - *Example:* "Show me all my KiCad projects" → Lists every project in the configured folders
 
-- **Project Management**: List, and examine KiCad projects
-  - *Example:* "Show me all my recent KiCad projects" → Lists all projects claude has access to
-  
-- **Schematic Design Analysis**: Get insights about your schematics
-  - *Example:* "Analyze the High Voltage Part of my Circuit" → Provides high voltage analysis
-  
-- **Netlist Extraction**: Extract and analyze component connections from schematics
-  - *Example:* "What components are connected to the MCU in my Arduino shield?" → Shows all connections to the microcontroller
-  
-- **Design Rule Checking**: Run DRC checks using the KiCad CLI and track your progress over time
-  - *Example:* "Run DRC on my power supply board and compare to last week" → Shows progress in fixing violations
+- **Schematic Analysis**: Read the schematic as a connection graph, find paths between components and the sub-circuit around a component
+  - *Example:* "What components are connected to the MCU in my Arduino shield?" → Shows the parts around the microcontroller
 
-- **Datasheet RAG Search**: Automatically indexes component datasheets and lets Claude answer technical questions about your components
+- **Design Rule Checking**: Run DRC checks with `kicad-cli` and track your progress over time
+  - *Example:* "Run DRC on my power supply board and compare it with the last check" → Shows which violations were fixed
+
+- **Datasheet Search (RAG)**: Indexes the datasheets linked in your schematics and lets the assistant answer technical questions about your components
   - *Example:* "What is the I2C address of U3?" → Searches the indexed datasheet and returns the relevant section
 
-- **Schematic and PCB path visualisation in SVG files**: Generate visual representation of paths in schematic and PCB SVG plotting
-  - *Example*: "Can you find the high voltage path through my project and highlight it in schematic and pcb?" → Plots with kicad-cli all schematics to SVG and then all PCB layers in one SVG file, highlights the connections
+- **Path Highlighting in Schematic and PCB**: Plots the schematic or the PCB copper layers to SVG with `kicad-cli` and highlights a path in them
+  - *Example:* "Highlight the path from the input connector to U1 in the schematic and on the PCB" → Shows the highlighted SVGs in the client
 
 - **SPICE Simulation of a Circuit Block**: Cut a block out of the schematic around seed components and simulate it with KiCad's ngspice (`.op`, `.ac`, `.tran`), set up in an interactive form
   - *Example:* "Simulate the RC filter around R1 and tell me its cut-off frequency" → Opens the simulation form; after you set the input source, shows the pass band, node voltages and a diagram
 
-For more examples and details on each feature, see the dedicated guides in the documentation. You can also ask the LLM what tools it has access to!
+For more examples, see the [guides](#documentation).
+
+## Tools and Resources
+
+| Tool | What it does |
+|------|--------------|
+| `list_projects` | Lists all KiCad projects in the configured folders |
+| `get_project_structure` | Lists the files of a project (schematic, PCB, netlist, ...) |
+| `open_kicad_project` | Opens a project in the KiCad project manager |
+| `get_netGraph` | Returns the schematic's connection graph (components, nets, power nets) |
+| `get_circuit_path` | Finds the shortest path between two components |
+| `analyze_functional_block` | Returns the components within a number of hops around a component |
+| `get_circuit_path_with_wires` | Finds a path between two components and highlights its wires in the schematic SVGs |
+| `highlight_pcb_path` | Highlights a list of nets in an SVG of the PCB copper layers |
+| `run_drc_check` | Runs a DRC with `kicad-cli` and stores the result in the DRC history |
+| `get_drc_history_tool` | Returns the DRC history of a project |
+| `search_datasheets` | Semantic search in the indexed datasheets |
+| `read_local_image` | Loads an image extracted from a datasheet (pinouts, diagrams) |
+| `open_spice_simulation` | Grows a block from seed components and opens the SPICE simulation form |
+| `run_simulation` | Runs the simulation; called by the form's *Simulate* button |
+| `get_svg` | Returns an SVG of a KiCad project folder to the SVG viewer; only the viewer calls it |
+
+| Resource | Content |
+|----------|---------|
+| `kicad://project/{project_path}` | Files and settings of a project |
+| `kicad://schematic/{schematic_path}` | Components of a schematic |
+| `kicad://drc/{project_path}` | Current DRC report |
+| `kicad://drc/history/{project_path}` | DRC history with trend |
+
+**Files written by the server:** the path highlighting tools write SVG files into the project folder (the PCB SVG into `CAM\` if that folder exists) and overwrite them on the next call. DRC results are stored in `%APPDATA%\kicad_mcp\drc_history\`, datasheets and the search index in `DATA_DIR` and `RAG_CACHE_DIR`. Nothing else in your projects is changed. The server opens no network port; the SVG viewer gets the images through the MCP connection.
 
 ## Natural Language Interaction
 
 While our documentation often shows examples like:
 
 ```
-Show me the DRC report for C:/Users/username/Documents/KiCad/my_project/my_project.kicad_pro
+Show me the DRC report for C:/Users/me/Documents/KiCad/my_project/my_project.kicad_pro
 ```
 
 You don't need to type the full path to your files! The LLM can understand more natural language requests.
@@ -190,85 +176,184 @@ The LLM will understand your intent and request the relevant information from th
 Detailed documentation for each feature is available in the `docs/` directory:
 
 - [Project Management](docs/project_guide.md)
-- [PCB Design Analysis](docs/analysis_guide.md)
+- [Schematic Analysis](docs/analysis_guide.md)
 - [Design Rule Checking (DRC)](docs/drc_guide.md)
-- [Highlighting Path in plotted PCB](docs/visualize_path.md)
-- [Highlight Path in plotted schematic file](docs/visualize_path_schematic.md)
-- [Datasheet RAG Search](docs/rag_guide.md)
+- [Path Highlighting on the PCB](docs/visualize_path.md)
+- [Path Highlighting in the Schematic](docs/visualize_path_schematic.md)
+- [Datasheet Search (RAG)](docs/rag_guide.md)
 - [SPICE Simulation](docs/spice_guide.md)
+- [Configuration](docs/configuration.md), [Troubleshooting](docs/troubleshooting.md), [Development](docs/development.md)
 
-## Configuration
+## Understanding MCP Components
 
-| Setting | How it's set | Description | Example |
-|---------|-------------|-------------|---------|
-| `KICAD_SEARCH_PATHS` | Environment variable or `.env` file | Comma-separated list of additional directories to search for KiCad projects | `~/pcb,~/Electronics,~/Projects` |
-| `KICAD_USER_DIR` | `kicad-mcp-config.json` or `kicad_mcp/config.py` | Override the default KiCad user directory | `~/Documents/KiCadProjects` |
-| `KICAD_APP_PATH` | `kicad_mcp/config.py` (`_DEFAULT_APP_PATH`) | KiCad installation whose `kicad-cli` and ngspice are used | `C:/Program Files/KiCad/9.0` |
+The Model Context Protocol (MCP) defines three primary ways to provide capabilities:
 
-`KICAD_USER_DIR` and `KICAD_APP_PATH` are **not** environment variables - see [Configure Your Environment](#2-configure-your-environment) for where to change them.
+**Resources** are read-only data sources that LLMs can reference:
+- Similar to GET endpoints in REST APIs
+- Provide data without performing significant computation
+- Example: `kicad://project/{project_path}` returns details about a specific KiCad project
 
-See [Configuration Guide](docs/configuration.md) for more details.
+**Tools** are functions that perform actions or computations:
+- Similar to POST/PUT endpoints in REST APIs
+- Can have side effects (like opening applications or generating files)
+- Typically invoked directly by the LLM (with user approval)
+- Example: `open_kicad_project(project_path)` launches KiCad with a specific project
+
+**Prompts** are reusable templates for common interactions:
+- Pre-defined conversation starters or instructions
+- Invoked by user choice (typically from a menu)
+- This server currently provides no prompts
+
+For more information, read the [MCP docs](https://modelcontextprotocol.io/docs/concepts/architecture).
+
+## Build from Source
+
+For development, or to run the server from Python instead of the installer.
+
+### Prerequisites
+
+- Windows, KiCad 9.0 or higher
+- Python 3.11 (pinned in `.python-version`)
+- [uv](https://docs.astral.sh/uv/) 0.8.0 or higher **or** Miniconda/Anaconda
+
+### 1. Set up the Python environment
+
+```powershell
+git clone https://github.com/fsbondtec/kicad-mcp.git
+cd kicad-mcp
+```
+
+**Option A: uv (recommended)** — installs the exact versions from `uv.lock`, the same ones the release build uses.
+
+```powershell
+# create .venv and install all dependencies including the dev tools
+uv sync
+
+# run all tests (tests that need KiCad are skipped if kicad-cli is not found)
+uv run pytest tests/ -v
+
+# start the server
+uv run kicad-mcp
+```
+
+After changing dependencies in `pyproject.toml`, run `uv lock` and commit `uv.lock` together with it.
+
+**Option B: conda** — uses `environment.yml`, without the exact versions of `uv.lock`.
+
+```powershell
+conda env create -f environment.yml
+conda activate kicad-mcp
+pip install -e .
+pytest tests/ -v
+kicad-mcp
+```
+
+### 2. Register the server in your MCP client
+
+Register the server in all detected clients (Claude Desktop, Claude Code, Cursor, VS Code); the entry starts `main.py` with the Python of your environment:
+
+```powershell
+uv run python main.py connect    # with conda: python main.py connect
+```
+
+To do it by hand, e.g. in Claude Desktop under *Settings > Developer > Edit Config* (`%APPDATA%\Claude\claude_desktop_config.json`):
+
+```json
+{
+    "mcpServers": {
+        "kicad": {
+            "command": "C:/ABSOLUTE/PATH/TO/kicad-mcp/.venv/Scripts/python.exe",
+            "args": ["C:/ABSOLUTE/PATH/TO/kicad-mcp/main.py"]
+        }
+    }
+}
+```
+
+Then restart the client. The settings are read from `kicad-mcp.json` in the repository folder, see [Configuration](#configuration).
+
+### 3. Build the exe and the installer locally
+
+```powershell
+# exe (output: dist\kicad-mcp\)
+uv sync --group build
+uv run python -m PyInstaller kicad-mcp.spec --noconfirm
+
+# installer (needs NSIS, output: dist\kicad-mcp-setup-<VERSION>.exe)
+& "C:\Program Files (x86)\NSIS\makensis.exe" /DVERSION=0.1.0 installer.nsi
+```
+
+## Releases
+
+The exe and the installer are built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) on a Windows runner, with the exact dependency versions from `uv.lock`:
+
+- **Version tag** (`v*`): builds the exe and the installer and publishes them as a GitHub release.
+
+  ```powershell
+  git tag v0.2.0
+  git push origin v0.2.0
+  ```
+
+- **Manual run** (*Actions > Release > Run workflow*): builds only, the installer and the portable zip can be downloaded from the run's *Artifacts* for 7 days.
+
+Keep `version` in `pyproject.toml` in step with the tag.
 
 ## Development Guide
 
 ### Project Structure
 
-The KiCad MCP Server is organized into a modular structure:
-
 ```
 kicad-mcp/
-├── README.md                       # Project documentation
-├── main.py                         # Entry point that runs the server
-├── pyproject.toml / uv.lock        # Python dependencies (uv)
+├── README.md
+├── main.py                         # Entry point (server, connect, config, --update-db)
+├── pyproject.toml / uv.lock        # Python dependencies (uv), exact versions in uv.lock
 ├── environment.yml                 # Python dependencies (conda)
-├── kicad_mcp/                      # Main package directory
-│   ├── __init__.py
+├── kicad-mcp.spec                  # PyInstaller build of the exe
+├── installer.nsi                   # NSIS installer
+├── .github/workflows/release.yml   # Release build (exe + installer)
+├── kicad_mcp/                      # Main package
 │   ├── server.py                   # MCP server setup
-│   ├── config.py                   # Configuration constants and settings
+│   ├── config.py                   # Settings from kicad-mcp.json
+│   ├── connect.py                  # Register the server in MCP clients
 │   ├── context.py                  # Lifespan management and shared context
 │   ├── resources/                  # Resource handlers
 │   ├── tools/                      # Tool handlers
-│   ├── prompts/                    # Prompt templates
-│   └── utils/                      # Utility functions
+│   ├── prompts/                    # Prompt templates (none yet)
+│   └── utils/                      # Utility functions (spice/: SPICE simulation)
 ├── docs/                           # Documentation
 └── tests/                          # Unit tests
 ```
 
 ### Adding New Features
 
-To add new features to the KiCad MCP Server, follow these steps:
-
 1. Identify the category for your feature (resource, tool, or prompt)
 2. Add your implementation to the appropriate module
 3. Register your feature in the corresponding register function
-4. Test your changes with the development tools
+4. Add tests in `tests/` and run them
 
 See [Development Guide](docs/development.md) for more details.
 
 ## Troubleshooting
 
-If you encounter issues:
+1. **Server does not appear in the MCP client**
+   - Restart the client completely (for Claude Desktop also quit it from the system tray).
+   - Check the `kicad` entry in the client's configuration file; register it again with `kicad-mcp.exe connect`.
 
-1. **Server Not Appearing in MCP Client:**
-   - Check your client's configuration file for errors
-   - Make sure the path to your project and Python interpreter is correct
-   - Ensure Python can access the `mcp` package
-   - Check if your KiCad installation is detected
+2. **Server starts and closes again, or tools fail**
+   - Check the client's log, for Claude Desktop `%LOCALAPPDATA%\Claude\Logs\mcp-server-kicad.log` (older versions: `%APPDATA%\Claude\logs\`). The server writes its messages there.
+   - The server needs up to a minute to start; with little free memory it takes longer and the client may give up.
+   - For a log file of its own, set `LOG_FILE` in `kicad-mcp.json`, e.g. `"kicad-mcp.log"`.
 
-2. **Server Errors:**
-   - Check the terminal output when running the server in development mode
-   - Check Claude logs at:
-     - `%APPDATA%\Claude\logs\mcp-server-kicad.log` (server-specific logs)
-     - `%APPDATA%\Claude\logs\mcp.log` (general MCP logs)
+3. **"kicad-cli not found"** or **"Failed to load schematic"**
+   - Set `KICAD_APP_PATH` in `kicad-mcp.json` to your KiCad installation, e.g. `C:/Program Files/KiCad/9.0`. The folder must contain `bin\kicad-cli.exe`.
+   - A project saved with a newer KiCad (e.g. a nightly build) cannot be read by an older `kicad-cli`: point `KICAD_APP_PATH` to the version you edit the project with.
 
-3. **Working Directory Issues:**
-   - The working directory for servers launched via client configs may be undefined
-   - Always use absolute paths in your configuration and .env files
-   - For testing servers via command line, the working directory will be where you run the command
+4. **Projects are not found**
+   - Check `KICAD_USER_DIR` and `SEARCH_PATHS` in `kicad-mcp.json`.
 
-See [Troubleshooting Guide](docs/troubleshooting.md) for more details.
+5. **Installer: "kicad-mcp.exe is still running"**
+   - An AI client still runs the server. Close Claude Desktop, Claude Code, Cursor and VS Code, then click *Retry*.
 
-If you're still not able to troubleshoot, please open a Github issue. 
+See [Troubleshooting Guide](docs/troubleshooting.md) for more details. If you're still stuck, please open a GitHub issue.
 
 ## License
 

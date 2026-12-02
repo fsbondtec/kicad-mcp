@@ -1,12 +1,12 @@
 """
-SVG viewer resource – renders an HTML app that displays SVG files
-served by the local file server started in graph_tools.
+SVG viewer resource – renders an HTML app that displays the SVG files of the highlight
+tools. The SVG text comes from the app-only tool get_svg and is shown as a blob: image.
 """
 
 from fastmcp import FastMCP
 from fastmcp.apps import AppConfig, ResourceCSP
 
-from kicad_mcp.utils.svg_file_server import IMAGE_VIEW_URI, FILE_SERVER_PORT
+from kicad_mcp.utils.svg_file_server import IMAGE_VIEW_URI
 
 
 def register_svg_viewer_resources(mcp: FastMCP) -> None:
@@ -16,10 +16,7 @@ def register_svg_viewer_resources(mcp: FastMCP) -> None:
         IMAGE_VIEW_URI,
         app=AppConfig(
             csp=ResourceCSP(
-                resource_domains=[
-                    "https://unpkg.com",
-                    f"http://localhost:{FILE_SERVER_PORT}",
-                ],
+                resource_domains=["https://unpkg.com"],
                 frame_domains=["*"],
             )
         ),
@@ -86,7 +83,7 @@ import {{ App }} from "https://unpkg.com/@modelcontextprotocol/ext-apps@0.4.0/ap
 
 const app = new App({{ name: "KiCad SVG Viewer", version: "1.0.0" }});
 
-let urls = [], names = [], current = 0, zoomed = false;
+let paths = [], names = [], blobs = {{}}, current = 0, zoomed = false;
 
 const toolbar  = document.getElementById("toolbar");
 const wrap     = document.getElementById("svg-wrap");
@@ -95,25 +92,50 @@ const btnNext  = document.getElementById("btn-next");
 const pageInfo = document.getElementById("page-info");
 const pageTit  = document.getElementById("page-title");
 
-function showPage(index) {{
+function showError(message) {{
+  const div = document.createElement("div");
+  div.id = "error";
+  div.textContent = message;
+  wrap.replaceChildren(div);
+}}
+
+// SVG text via the app-only tool get_svg, kept as blob: URL per sheet
+async function loadSvg(path) {{
+  if (!blobs[path]) {{
+    const res = await app.callServerTool({{ name: "get_svg", arguments: {{ svg_path: path }} }});
+    const text = res.content?.find(c => c.type === "text")?.text;
+    if (res.isError || !text) throw new Error(text || "No SVG received");
+    blobs[path] = URL.createObjectURL(new Blob([text], {{ type: "image/svg+xml" }}));
+  }}
+  return blobs[path];
+}}
+
+async function showPage(index) {{
   current = index; zoomed = false;
   wrap.classList.remove("zoomed");
   wrap.style.width = "100%";
-  wrap.innerHTML = "";
+  wrap.replaceChildren();
+
+  pageTit.textContent = names[index] ?? `Sheet ${{index + 1}}`;
+  pageInfo.textContent = `(${{index + 1}} / ${{paths.length}})`;
+  btnPrev.disabled = index === 0;
+  btnNext.disabled = index === paths.length - 1;
+
+  let src;
+  try {{
+    src = await loadSvg(paths[index]);
+  }} catch (e) {{
+    if (current === index) showError(`SVG could not be loaded: ${{e.message}}`);
+    return;
+  }}
+  if (current !== index) return;  // user switched sheets meanwhile
 
   const img = document.createElement("img");
   img.alt = names[index] ?? "";
-  img.onerror = () => {{
-    wrap.innerHTML = `<div id="error">Image could not be loaded:<br><code>${{urls[index]}}</code></div>`;
-  }};
+  img.onerror = () => showError(`SVG could not be displayed: ${{names[index] ?? ""}}`);
   img.onload = () => wrap.addEventListener("click", onWrapClick);
-  img.src = urls[index];
-  wrap.appendChild(img);
-
-  pageTit.textContent = names[index] ?? `Sheet ${{index + 1}}`;
-  pageInfo.textContent = `(${{index + 1}} / ${{urls.length}})`;
-  btnPrev.disabled = index === 0;
-  btnNext.disabled = index === urls.length - 1;
+  img.src = src;
+  wrap.replaceChildren(img);
 }}
 
 function onWrapClick(e) {{
@@ -140,7 +162,7 @@ function onWrapClick(e) {{
 }}
 
 btnPrev.addEventListener("click", () => current > 0 && showPage(current - 1));
-btnNext.addEventListener("click", () => current < urls.length - 1 && showPage(current + 1));
+btnNext.addEventListener("click", () => current < paths.length - 1 && showPage(current + 1));
 
 app.ontoolresult = ({{ content }}) => {{
   const text = content?.find(c => c.type === "text");
@@ -151,19 +173,21 @@ app.ontoolresult = ({{ content }}) => {{
   document.getElementById("loader")?.remove();
 
   if (data.error) {{
-    wrap.innerHTML = `<div id="error">${{data.error}}</div>`;
+    showError(data.error);
     return;
   }}
 
-  urls  = data.urls  ?? (data.url  ? [data.url]  : []);
-  names = data.names ?? urls.map((_, i) => `Sheet ${{i + 1}}`);
+  Object.values(blobs).forEach(URL.revokeObjectURL);
+  blobs = {{}};
+  paths = data.paths ?? [];
+  names = data.names ?? paths.map((_, i) => `Sheet ${{i + 1}}`);
 
-  if (!urls.length) return;
+  if (!paths.length) return;
 
   toolbar.style.display = "flex";
-  btnPrev.style.display = urls.length > 1 ? "" : "none";
-  btnNext.style.display = urls.length > 1 ? "" : "none";
-  pageInfo.style.display = urls.length > 1 ? "" : "none";
+  btnPrev.style.display = paths.length > 1 ? "" : "none";
+  btnNext.style.display = paths.length > 1 ? "" : "none";
+  pageInfo.style.display = paths.length > 1 ? "" : "none";
   showPage(0);
 }};
 

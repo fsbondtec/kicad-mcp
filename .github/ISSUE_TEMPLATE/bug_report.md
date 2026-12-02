@@ -2,10 +2,10 @@
 <!-- A clear and concise description of the bug -->
 
 ## Environment
-- Operating System: <!-- e.g., macOS 13.4, Windows 11, Ubuntu 22.04 -->
-- Python Version: <!-- e.g., 3.10.5 -->
-- KiCad Version: <!-- e.g., 9.0.2 -->
-- MCP Client: <!-- e.g., Claude Desktop, custom client -->
+- Operating System: <!-- e.g., Windows 11 -->
+- Installation: <!-- installer, portable zip, or source checkout (then also the Python version) -->
+- KiCad Version (`KICAD_APP_PATH`): <!-- e.g., 10.0 -->
+- MCP Client: <!-- e.g., Claude Desktop, Claude Code, Cursor, VS Code -->
 - KiCad MCP Server Version/Commit: <!-- e.g., v0.1.0, commit hash -->
 
 ## Steps to Reproduce
@@ -22,9 +22,10 @@
 
 ## Logs
 <!-- If applicable, include relevant log output. You can find logs at:
-     - On macOS: ~/Library/Logs/Claude/mcp-server-kicad.log
-     - On Windows: [Path to logs]
-     - On Linux: [Path to logs] -->
+     - Claude Desktop on Windows: %LOCALAPPDATA%\Claude\Logs\mcp-server-kicad.log
+       (older versions: %APPDATA%\Claude\logs\mcp-server-kicad.log)
+     - Any client: set LOG_FILE in kicad-mcp.json, see docs/configuration.md -->
+
 
 ## Additional Context
 <!-- Any other information that might be relevant to the issue -->

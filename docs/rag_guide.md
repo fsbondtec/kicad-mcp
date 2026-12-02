@@ -36,42 +36,46 @@ KiCad Schematics (.kicad_sch)
     ↓
 [1] Collect datasheet URLs from symbol Datasheet properties
     ↓
-[2] Download PDFs  →  {KICAD_USER_DIR}/datasheets/
+[2] Download PDFs  →  {DATA_DIR}/datasheets/
     ↓
-[3] Convert PDF → Markdown  →  {KICAD_USER_DIR}/markdown/
-                  Extract images  →  {KICAD_USER_DIR}/markdown/img/
+[3] Convert PDF → Markdown  →  {DATA_DIR}/markdown/
+                  Extract images  →  {DATA_DIR}/markdown/img/
     ↓
 [4] Split markdown into chunks (1000 chars, 100 overlap)
     Filter boilerplate sections (copyright, revision history, …)
     Annotate useful images as [Referenzbild] markers
     ↓
 [5] Embed chunks with nomic-ai/nomic-embed-text-v1.5
-    Store vectors  →  {project root}/rag_cache/kicad_index.faiss
-    Store text + metadata  →  {project root}/rag_cache/kicad_data.db
+    Store vectors  →  {RAG_CACHE_DIR}/kicad_index.faiss
+    Store text + metadata  →  {RAG_CACHE_DIR}/kicad_data.db
 ```
 
-The pipeline runs automatically in a background thread when the MCP server starts. On subsequent starts the FAISS index is loaded from disk — only changed or new markdown files are re-embedded.
+The pipeline does not run on its own: build the index once after installing (last installer page, or see [Manually Re-indexing](#manually-re-indexing)) and update it after adding projects or parts. Each run downloads and embeds only new or changed datasheets. Until the index exists, the search answers with *"RAG index not found"*.
 
 ## File Storage
 
 | Path | Contents |
 |------|----------|
-| `{KICAD_USER_DIR}/datasheets/` | Downloaded PDF datasheets |
-| `{KICAD_USER_DIR}/markdown/` | Converted markdown files (one per PDF) |
-| `{KICAD_USER_DIR}/markdown/img/` | Images extracted from PDFs |
-| `{project root}/rag_cache/kicad_index.faiss` | FAISS vector index |
-| `{project root}/rag_cache/kicad_data.db` | SQLite database with chunk text and metadata |
+| `{DATA_DIR}/datasheets/` | Downloaded PDF datasheets |
+| `{DATA_DIR}/markdown/` | Converted markdown files (one per PDF) |
+| `{DATA_DIR}/markdown/img/` | Images extracted from PDFs |
+| `{RAG_CACHE_DIR}/kicad_index.faiss` | FAISS vector index |
+| `{RAG_CACHE_DIR}/kicad_data.db` | SQLite database with chunk text and metadata |
 
-`KICAD_USER_DIR` defaults to `~/KiCad/9.0/projects` on Windows. It is **not** an environment variable - override it in `kicad-mcp.json`, which is created on first start next to `kicad-mcp.exe` (or in the repo root when run from source), see the main [Configuration](../README.md#configuration) section. The `rag_cache/` directory sits in the same folder and is excluded from version control via `.gitignore`.
+`DATA_DIR` and `RAG_CACHE_DIR` are set in `kicad-mcp.json` and default to `data` and `rag_cache` next to `kicad-mcp.exe` (or in the repository folder when run from source), see the [Configuration Guide](configuration.md). The datasheet URLs are collected from the projects in `KICAD_USER_DIR` and `SEARCH_PATHS`. 
 
 ## Manually Re-indexing
 
-To force a full re-index (e.g. after adding new projects or deleting the cache or for setup):
+To build the index for the first time, or to update it after adding projects or parts:
 
-- Installed exe: double-click `update_db.bat` next to `kicad-mcp.exe`, or run `kicad-mcp.exe --update-db`
-- From source: `python main.py --update-db`
+- Installed exe: start menu *KiCad MCP > Update datasheet database* (runs `update_db.bat` next to `kicad-mcp.exe`), or run `kicad-mcp.exe --update-db`
+- From source: `uv run kicad-mcp --update-db`
 
-This runs the complete pipeline and updates only files whose content has changed since the last run (hash-based diffing).
+This runs the complete pipeline but processes only datasheets whose content has changed since the last run (hash-based diffing). For a full rebuild, delete `DATA_DIR` and `RAG_CACHE_DIR` first.
+
+## Network Access
+
+Building the index downloads the datasheets from the URLs in your schematics' *Datasheet* fields. On the first run, the embedding model `nomic-ai/nomic-embed-text-v1.5` (about 550 MB) is downloaded from Hugging Face into its local cache; it runs with `trust_remote_code`, i.e. it executes model code published in that repository. The search itself runs locally; your queries and datasheets are not sent anywhere.
 
 ## Image Filtering
 

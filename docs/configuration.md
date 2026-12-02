@@ -1,176 +1,149 @@
 # Configuration Guide
 
-This guide explains how to configure the KiCad MCP Server to suit your environment and requirements.
+This guide explains how to configure the KiCad MCP Server.
 
-## Configuration Methods
+## The configuration file `kicad-mcp.json`
 
-The KiCad MCP Server can be configured in three ways, depending on the setting:
+All settings are stored in `kicad-mcp.json`:
 
-1. **Environment variable**: only `KICAD_SEARCH_PATHS` is read from the environment (or a `.env` file)
-2. **`kicad-mcp-config.json`**: `KICAD_USER_DIR` is read from this file (auto-created on first run under Claude's "Claude Extensions Settings" folder), falling back to the platform default in `kicad_mcp/config.py`
-3. **`kicad_mcp/config.py`**: `KICAD_APP_PATH` is set only here (`_DEFAULT_APP_PATH`)
+- **Installed exe**: next to `kicad-mcp.exe`, by default `%LOCALAPPDATA%\Programs\kicad-mcp\kicad-mcp.json`. Open it from the start menu with *KiCad MCP > Edit configuration*.
+- **Source checkout**: in the repository folder, next to `main.py`.
+- **Somewhere else**: set the environment variable `KICAD_MCP_CONFIG` to the full path of the file.
 
-`KICAD_USER_DIR` and `KICAD_APP_PATH` are **not** environment variables.
+The file is created with default values when the server starts for the first time. The installer writes the projects folder and the KiCad installation you chose into it. Restart your MCP client after changing the file, the server reads it only at startup.
 
-## Core Configuration Options
+## Settings
 
-### Project Paths
+| Setting | Description | Default |
+|---------|-------------|---------|
+| `KICAD_USER_DIR` | Main folder with your KiCad projects, searched with all subfolders | `~/Documents/KiCad`, or `~/KiCad` if only that folder exists |
+| `SEARCH_PATHS` | Additional project folders, as a JSON list | `[]` |
+| `KICAD_APP_PATH` | KiCad installation. Its `kicad-cli` runs all exports and DRC checks, its ngspice library and XSPICE code models (`lib/ngspice`) run the SPICE simulation. Empty = on Windows the newest KiCad under `C:\Program Files\KiCad` is used (stable versions before nightly builds) | `""` |
+| `DATA_DIR` | Downloaded datasheets and their converted text | `data` |
+| `RAG_CACHE_DIR` | Datasheet search index | `rag_cache` |
+| `LOG_FILE` | Additional log file, overwritten at every start. Empty = messages go only to the client's log | `""` |
 
-These settings control where the server looks for KiCad projects:
+Path rules:
+- `DATA_DIR`, `RAG_CACHE_DIR` and `LOG_FILE` may be relative; they are relative to the folder of `kicad-mcp.json`.
+- Use absolute paths for `KICAD_USER_DIR`, `SEARCH_PATHS` and `KICAD_APP_PATH`. `~` for the user folder works in `KICAD_USER_DIR` and `SEARCH_PATHS`, not in `KICAD_APP_PATH`.
 
-| Setting | How it's set | Description | Default Value | Example |
-|---------|-------------|-------------|---------------|---------|
-| `KICAD_USER_DIR` | `kicad-mcp-config.json` / `config.py` | The main KiCad user directory | `~/Documents/KiCad` (macOS)<br>`~/KiCad/9.0/projects` (Windows)<br>`~/KiCad` (Linux) | `~/Documents/KiCadProjects` |
-| `KICAD_SEARCH_PATHS` | Environment variable | Additional directories to search for KiCad projects (comma-separated) | None | `~/pcb,~/Electronics,~/Projects/KiCad` |
+Example:
 
+```json
+{
+  "KICAD_APP_PATH": "C:/Program Files/KiCad/9.0",
+  "KICAD_USER_DIR": "C:/Users/me/Documents/KiCad",
+  "SEARCH_PATHS": ["D:/Electronics", "~/Projects/PCB"],
+  "DATA_DIR": "data",
+  "RAG_CACHE_DIR": "rag_cache",
+  "LOG_FILE": "kicad-mcp.log"
+}
+```
 
-### Application Paths
+### Setting values from the command line
 
-These settings control how the server locates KiCad:
-| Setting | How it's set | Description | Default Value | Example |
-|---------|-------------|-------------|---------------|---------|
-| `KICAD_APP_PATH` | `config.py` (`_DEFAULT_APP_PATH`) | Path to the KiCad installation. Its `kicad-cli` runs all exports and DRC checks, its ngspice library and XSPICE code models (`lib/ngspice`) run the SPICE simulation | `/Applications/KiCad/KiCad.app` (macOS)<br>`C:/Program Files/KiCad/9.0/` (Windows)<br>`/usr/share/kicad` (Linux) | `C:/Program Files/KiCad/9.0` |
+`config KEY=VALUE` changes single values (the installer uses the same command):
 
+```powershell
+& "$env:LOCALAPPDATA\Programs\kicad-mcp\kicad-mcp.exe" config "KICAD_APP_PATH=C:/Program Files/KiCad/9.0"
+```
 
+From a source checkout: `python main.py config KEY=VALUE`. `config` writes every value as text, so edit `SEARCH_PATHS` (a list) in the file itself.
 
-## Directory Structure and Project Discovery
+## Environment variables
 
-The server automatically searches for KiCad projects in:
+| Variable | Description |
+|----------|-------------|
+| `KICAD_MCP_CONFIG` | Full path of the configuration file to use instead of `kicad-mcp.json` next to the exe |
+| `KICAD_SEARCH_PATHS` | Comma-separated list of additional project folders, added to `SEARCH_PATHS` |
 
-1. The **KiCad user directory** (`KICAD_USER_DIR`)
-2. Any **additional search paths** specified in `KICAD_SEARCH_PATHS`
-3. **Common project locations** (auto-detected, including `~/Documents/PCB`, `~/Electronics`, etc.)
+Both can be set in the client configuration (see below) or in Windows. A `.env` file is not read.
 
-Projects are identified by the `.kicad_pro` file extension. The server recursively searches all configured directories to find KiCad projects.
+## Project discovery
 
-## Client Configuration
+The server searches for KiCad projects (`.kicad_pro` files) recursively in:
 
-### Claude Desktop Configuration
+1. `KICAD_USER_DIR`
+2. `SEARCH_PATHS` and `KICAD_SEARCH_PATHS`
+3. Common project folders, if they exist: `~/Documents/PCB`, `~/PCB`, `~/Electronics`, `~/Projects/Electronics`, `~/Projects/PCB`, `~/Projects/KiCad`
 
-To configure Claude Desktop to use the KiCad MCP Server:
+## Client configuration
 
-1. Create or edit the configuration file:
+### Automatic
 
-   **macOS**:
-   ```bash
-   mkdir -p ~/Library/Application\ Support/Claude
-   vim ~/Library/Application\ Support/Claude/claude_desktop_config.json
-   ```
+The installer registers the server in the clients you select. Afterwards, or for the portable version or a source checkout, use `connect`:
 
-   **Windows**:
-   ```
-   mkdir -p %APPDATA%\Claude
-   notepad %APPDATA%\Claude\claude_desktop_config.json
-   ```
+```powershell
+kicad-mcp.exe connect                          # all detected clients
+kicad-mcp.exe connect --client claude-desktop  # only one: claude-desktop, claude-code, cursor, vscode
+kicad-mcp.exe disconnect                       # remove the entry again
+```
 
-2. Add the server configuration:
-   ```json
-   {
-       "mcpServers": {
-           "kicad": {
-               "command": "/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp/venv/bin/python",
-               "args": [
-                   "/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp/main.py"
-               ]
-           }
-       }
-   }
-   ```
+From a source checkout run `python main.py connect` with the Python of your environment (e.g. `uv run python main.py connect`); the entry then starts `main.py` with that interpreter.
 
-3. For Windows, use the appropriate path format:
-   ```json
-   {
-       "mcpServers": {
-           "kicad": {
-               "command": "C:\\Path\\To\\Your\\Project\\kicad-mcp\\venv\\Scripts\\python.exe",
-               "args": [
-                   "C:\\Path\\To\\Your\\Project\\kicad-mcp\\main.py"
-               ]
-           }
-       }
-   }
-   ```
+`connect` adds or replaces the entry `kicad` and keeps everything else in the file; the previous file is saved as `.bak`. It writes to:
 
-### Environment Variables in Client Configuration
+| Client | File |
+|--------|------|
+| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` (Microsoft Store version: below `%LOCALAPPDATA%\Packages\Claude_*`) |
+| Claude Code | `~\.claude.json` |
+| Cursor | `~\.cursor\mcp.json` |
+| VS Code | `%APPDATA%\Code\User\mcp.json` |
 
-You can also set `KICAD_SEARCH_PATHS` directly in the client configuration (this is the only setting actually read from the environment - `KICAD_USER_DIR` is set via `kicad-mcp-config.json`, `KICAD_APP_PATH` in `config.py`, as described above):
+### Manual
+
+For Claude Desktop (*Settings > Developer > Edit Config*), installed exe:
 
 ```json
 {
     "mcpServers": {
         "kicad": {
-            "command": "/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp/venv/bin/python",
-            "args": [
-                "/ABSOLUTE/PATH/TO/YOUR/PROJECT/kicad-mcp/main.py"
-            ],
-            "env": {
-                "KICAD_SEARCH_PATHS": "/custom/path1,/custom/path2"
-            }
+            "command": "C:/Users/me/AppData/Local/Programs/kicad-mcp/kicad-mcp.exe",
+            "args": []
         }
     }
 }
 ```
 
-## Advanced Configuration
+Source checkout:
 
-### Custom KiCad Extensions
-
-If you need to modify the recognized KiCad file extensions, you can edit `kicad_mcp/config.py`:
-
-```python
-# File extensions
-KICAD_EXTENSIONS = {
-    "project": ".kicad_pro",
-    "pcb": ".kicad_pcb",
-    "schematic": ".kicad_sch",
-    # Add or modify extensions as needed
+```json
+{
+    "mcpServers": {
+        "kicad": {
+            "command": "C:/path/to/kicad-mcp/.venv/Scripts/python.exe",
+            "args": ["C:/path/to/kicad-mcp/main.py"]
+        }
+    }
 }
 ```
 
-### DRC History Configuration
+Environment variables go into an `env` block of the entry:
 
-The server stores DRC history to track changes over time. By default, history is stored in:
+```json
+"kicad": {
+    "command": "C:/Users/me/AppData/Local/Programs/kicad-mcp/kicad-mcp.exe",
+    "args": [],
+    "env": {
+        "KICAD_SEARCH_PATHS": "D:/pcb,D:/Electronics"
+    }
+}
+```
 
-- macOS/Linux: `~/.kicad_mcp/drc_history/`
-- Windows: `%APPDATA%\kicad_mcp\drc_history\`
+## Data stored by the server
 
-You can modify this in `kicad_mcp/utils/drc_history.py` if needed.
+| What | Where |
+|------|-------|
+| Configuration | `kicad-mcp.json` |
+| Datasheets and search index | `DATA_DIR`, `RAG_CACHE_DIR` (rebuild with *Update datasheet database* or `kicad-mcp.exe --update-db`) |
+| DRC history | `%APPDATA%\kicad_mcp\drc_history\` (macOS/Linux: `~/.kicad_mcp/drc_history/`) |
 
-## Platform-Specific Configuration
+On uninstall you are asked whether the configuration and the datasheet data should be deleted; the DRC history is kept.
 
-### macOS
+## Other platforms
 
-On macOS, KiCad is typically installed in `/Applications/KiCad/KiCad.app`. If you have multiple versions or a non-standard installation, set `KICAD_APP_PATH` to your KiCad.app path in `config.py`.
+The installer and the SPICE simulation are Windows only. From a source checkout the other features also run on macOS and Linux; there `KICAD_APP_PATH` defaults to `/Applications/KiCad/KiCad.app` (macOS) or `/usr/share/kicad` (Linux) and is not detected automatically, and on Linux `KICAD_USER_DIR` defaults to `~/KiCad`.
 
-### Windows
+## Checking the configuration
 
-On Windows, KiCad is typically installed in `C:\Program Files\KiCad\9.0\`. If you have a different installation location, set `KICAD_APP_PATH` accordingly in `config.py`. The SPICE simulation uses the `ngspice.dll` in the `bin` folder of this installation.
-
-For `KICAD_SEARCH_PATHS` in the `.env` file on Windows, you can use either:
-- Forward slashes: `KICAD_SEARCH_PATHS=C:/Users/Username/Documents/KiCad`
-- Escaped backslashes: `KICAD_SEARCH_PATHS=C:\\Users\\Username\\Documents\\KiCad`
-
-### Linux
-
-On Linux, KiCad's location varies by distribution. Common paths include:
-- `/usr/share/kicad`
-- `/usr/local/share/kicad`
-- `/opt/kicad`
-
-Set `KICAD_APP_PATH` to the appropriate path in `config.py`. The SPICE simulation is currently supported on Windows only.
-
-## Debugging Configuration Issues
-
-If you're having configuration problems:
-
-1. Run the server:
-   ```bash
-   python main.py
-   ```
-
-2. Verify environment variables are being loaded:
-   ```bash
-   python -c "import os; print(os.environ.get('KICAD_SEARCH_PATHS', 'Not set'))"
-   ```
-
-3. Try absolute paths to eliminate path resolution issues
+At startup the server logs which KiCad installation and `kicad-cli` it uses, or a warning with the path of the configuration file if `kicad-cli` was not found. See the client's log (Claude Desktop: `%LOCALAPPDATA%\Claude\Logs\mcp-server-kicad.log`, older versions: `%APPDATA%\Claude\logs\`) or set `LOG_FILE`.
