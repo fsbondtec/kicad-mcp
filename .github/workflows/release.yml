@@ -15,14 +15,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install . pyinstaller
+        run: uv sync --frozen --no-dev --group build
 
       - name: Version from tag
         shell: bash
@@ -34,7 +30,7 @@ jobs:
           fi
 
       - name: Build exe (PyInstaller)
-        run: python -m PyInstaller kicad-mcp.spec --noconfirm
+        run: .venv\Scripts\python.exe -m PyInstaller kicad-mcp.spec --noconfirm
 
       - name: Build installer (NSIS)
         run: |
