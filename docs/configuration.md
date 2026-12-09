@@ -8,7 +8,8 @@ All settings are stored in `kicad-mcp.json`:
 
 - **Installed exe**: next to `kicad-mcp.exe`, by default `%LOCALAPPDATA%\Programs\kicad-mcp\kicad-mcp.json`. Open it from the start menu with *KiCad MCP > Edit configuration*.
 - **Source checkout**: in the repository folder, next to `main.py`.
-- **Somewhere else**: set the environment variable `KICAD_MCP_CONFIG` to the full path of the file.
+- **Claude Desktop extension (MCPB)**: `%LOCALAPPDATA%\kicad-mcp\kicad-mcp.json`, outside the extension folder so it survives updates. The manifest sets this path via `KICAD_MCP_CONFIG`.
+- **Somewhere else**: set the environment variable `KICAD_MCP_CONFIG` to the full path of the file (`%VARS%` are expanded, a missing folder is created).
 
 The file is created with default values when the server starts for the first time. The installer writes the projects folder and the KiCad installation you chose into it. Restart your MCP client after changing the file, the server reads it only at startup.
 

@@ -73,15 +73,17 @@ else:
     _DEFAULT_USER_DIR = os.path.expanduser("~/Documents/KiCad")
     _DEFAULT_APP_PATH = "/Applications/KiCad/KiCad.app"
 
-# Base directory: folder of the exe when frozen (PyInstaller), else the repo root.
-# The config file, data/ and rag_cache/ live here unless the config says otherwise.
 if getattr(sys, "frozen", False):
-    BASE_DIR = os.path.dirname(sys.executable)
+    _APP_DIR = os.path.dirname(sys.executable)
 else:
-    BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# kicad-mcp.json next to BASE_DIR (or KICAD_MCP_CONFIG); created with defaults if missing.
-CONFIG_FILE = os.environ.get("KICAD_MCP_CONFIG") or os.path.join(BASE_DIR, "kicad-mcp.json")
+# kicad-mcp.json in _APP_DIR, or KICAD_MCP_CONFIG (e.g. %LOCALAPPDATA%\kicad-mcp\kicad-mcp.json
+CONFIG_FILE = os.path.expandvars(
+    os.environ.get("KICAD_MCP_CONFIG") or os.path.join(_APP_DIR, "kicad-mcp.json")
+)
+# Base directory: relative paths in the config (data/, rag_cache/) are taken relative to it.
+BASE_DIR = os.path.dirname(os.path.abspath(CONFIG_FILE))
 _DEFAULT_CONFIG = {
     "KICAD_APP_PATH": _DEFAULT_APP_PATH,  # "" = automatic
     "KICAD_USER_DIR": _DEFAULT_USER_DIR,
@@ -96,6 +98,7 @@ try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as _f:
             _config.update(json.load(_f))
     else:
+        os.makedirs(BASE_DIR, exist_ok=True)
         with open(CONFIG_FILE, "w", encoding="utf-8") as _f:
             json.dump(_DEFAULT_CONFIG, _f, indent=2)
 except Exception as e:

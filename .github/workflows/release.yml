@@ -6,7 +6,8 @@ on:
   workflow_dispatch:      # manuell im Actions-Tab -> nur Build, kein Release
 
 permissions:
-  contents: write         
+  contents: write
+  id-token: write         # OIDC-Token fuer das MCP Registry (nur beim Publish-Schritt genutzt)
 
 jobs:
   build:
@@ -40,6 +41,17 @@ jobs:
       - name: Zip portable version
         run: Compress-Archive -Path dist\kicad-mcp\* -DestinationPath dist\kicad-mcp-$env:VERSION-portable.zip
 
+      - name: Build MCPB bundle
+        run: |
+          New-Item -ItemType Directory mcpb-build | Out-Null
+          Copy-Item -Recurse dist\kicad-mcp mcpb-build\server
+          $m = Get-Content mcpb\manifest.json -Raw | ConvertFrom-Json
+          $m.version = $env:VERSION
+          # UTF-8 ohne BOM, sonst lehnt mcpb das JSON ab
+          [IO.File]::WriteAllText("$PWD\mcpb-build\manifest.json", ($m | ConvertTo-Json -Depth 10))
+          npx --yes @anthropic-ai/mcpb pack mcpb-build dist\kicad-mcp-$env:VERSION.mcpb
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - uses: actions/upload-artifact@v4
         with:
           name: kicad-mcp-${{ env.VERSION }}
@@ -47,9 +59,29 @@ jobs:
           path: |
             dist/kicad-mcp-setup-*.exe
             dist/kicad-mcp-*-portable.zip
+            dist/kicad-mcp-*.mcpb
 
       - name: Create release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME dist\kicad-mcp-setup-$env:VERSION.exe dist\kicad-mcp-$env:VERSION-portable.zip --generate-notes
+        run: gh release create $env:GITHUB_REF_NAME dist\kicad-mcp-setup-$env:VERSION.exe dist\kicad-mcp-$env:VERSION-portable.zip dist\kicad-mcp-$env:VERSION.mcpb --generate-notes
+
+      # nur echte Releases (v1.2.3), keine Vorabversionen wie v1.2.3-rc1
+      - name: Publish to MCP Registry
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+        run: |
+          $mcpb = "kicad-mcp-$env:VERSION.mcpb"
+          $s = Get-Content server.json -Raw | ConvertFrom-Json
+          $s.version = $env:VERSION
+          $p = $s.packages[0]
+          $p.version = $env:VERSION
+          $p.identifier = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/$mcpb"
+          $p.fileSha256 = (Get-FileHash dist\$mcpb -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD\server.json", ($s | ConvertTo-Json -Depth 10))
+          Invoke-WebRequest https://github.com/modelcontextprotocol/registry/releases/download/v1.8.23/mcp-publisher_windows_amd64.tar.gz -OutFile mcp-publisher.tar.gz
+          tar xf mcp-publisher.tar.gz mcp-publisher.exe
+          .\mcp-publisher.exe login github-oidc
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\mcp-publisher.exe publish
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

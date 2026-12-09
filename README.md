@@ -61,9 +61,19 @@ Each release also contains `kicad-mcp-<version>-portable.zip` with the same prog
 
 `kicad-mcp.json` is created with default values on the first start. `kicad-mcp.exe disconnect` removes the registration again.
 
+### Claude Desktop extension (MCPB)
+
+Each release also contains `kicad-mcp-<version>.mcpb`, the same program as a Claude Desktop extension. It is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.fsbondtec/kicad-mcp`.
+
+1. Download `kicad-mcp-<version>.mcpb` from the [latest release](https://github.com/fsbondtec/kicad-mcp/releases/latest).
+2. Open it with a double click or drag it into Claude Desktop (*Settings > Extensions*). Optionally choose an additional KiCad project folder; projects in `Documents\KiCad` are found without it.
+3. Build the datasheet database by asking Claude to run the `update_datasheet_db` tool. It runs in the background, needs internet and can take hours on the first run; ask for its status in between.
+
+Claude Desktop installs and updates the extension itself. Configuration and datasheet database are kept outside the extension in `%LOCALAPPDATA%\kicad-mcp`, so they survive updates. The extension only works in clients that support MCPB; for Claude Code, Cursor or VS Code use the installer.
+
 ## Configuration
 
-The settings are stored in `kicad-mcp.json` next to `kicad-mcp.exe`. The file is created with default values on the first start. Restart your AI assistant after changing it.
+The settings are stored in `kicad-mcp.json` next to `kicad-mcp.exe` (MCPB extension: `%LOCALAPPDATA%\kicad-mcp\kicad-mcp.json`). The file is created with default values on the first start. Restart your AI assistant after changing it.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
@@ -97,7 +107,7 @@ Environment variables:
 
 | Variable | Description |
 |----------|-------------|
-| `KICAD_MCP_CONFIG` | Use a different config file instead of `kicad-mcp.json` next to the exe |
+| `KICAD_MCP_CONFIG` | Use a different config file instead of `kicad-mcp.json` next to the exe; `%VARS%` are expanded, the folder is created if missing |
 | `KICAD_SEARCH_PATHS` | Comma-separated list of additional project folders, added to `SEARCH_PATHS` |
 
 See [Configuration Guide](docs/configuration.md) for more details.
@@ -140,6 +150,7 @@ For more examples, see the [guides](#documentation).
 | `get_drc_history_tool` | Returns the DRC history of a project |
 | `search_datasheets` | Semantic search in the indexed datasheets |
 | `read_local_image` | Loads an image extracted from a datasheet (pinouts, diagrams) |
+| `update_datasheet_db` | Builds or updates the datasheet index in a separate background process; `action="status"` reports the progress |
 | `open_spice_simulation` | Grows a block from seed components and opens the SPICE simulation form |
 | `run_simulation` | Runs the simulation; called by the form's *Simulate* button |
 | `get_svg` | Returns an SVG of a KiCad project folder to the SVG viewer; only the viewer calls it |
@@ -286,16 +297,18 @@ uv run python -m PyInstaller kicad-mcp.spec --noconfirm
 
 The exe and the installer are built by GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) on a Windows runner, with the exact dependency versions from `uv.lock`:
 
-- **Version tag** (`v*`): builds the exe and the installer and publishes them as a GitHub release.
+- **Version tag** (`v*`): builds the exe, the installer, the portable zip and the MCPB bundle and publishes them as a GitHub release.
 
   ```powershell
   git tag v0.2.0
   git push origin v0.2.0
   ```
 
-- **Manual run** (*Actions > Release > Run workflow*): builds only, the installer and the portable zip can be downloaded from the run's *Artifacts* for 7 days.
+  For final versions (`v1.2.3`, no `-` in the tag) the workflow then publishes [server.json](server.json) to the official MCP Registry: it fills in version, download URL and SHA-256 of the `.mcpb` and logs in via GitHub OIDC (no secret needed). Pre-release tags like `v1.2.3-rc1` get a GitHub release but are not published to the registry. A registry version cannot be published twice, a broken release needs a new version.
 
-Keep `version` in `pyproject.toml` in step with the tag.
+- **Manual run** (*Actions > Release > Run workflow*): builds only, the installer, the portable zip and the `.mcpb` can be downloaded from the run's *Artifacts* for 7 days. Run it from a branch, not from a tag, otherwise the release and the registry entry are created.
+
+The MCPB bundle is `dist\kicad-mcp\` in a `server\` folder plus [mcpb/manifest.json](mcpb/manifest.json). Keep `version` in `pyproject.toml` in step with the tag; the versions in `manifest.json` and `server.json` are set by the workflow.
 
 ## Development Guide
 
@@ -309,7 +322,9 @@ kicad-mcp/
 ├── environment.yml                 # Python dependencies (conda)
 ├── kicad-mcp.spec                  # PyInstaller build of the exe
 ├── installer.nsi                   # NSIS installer
-├── .github/workflows/release.yml   # Release build (exe + installer)
+├── mcpb/manifest.json              # Manifest of the Claude Desktop extension (MCPB)
+├── server.json                     # Entry for the official MCP Registry
+├── .github/workflows/release.yml   # Release build (exe + installer + MCPB, registry publish)
 ├── kicad_mcp/                      # Main package
 │   ├── server.py                   # MCP server setup
 │   ├── config.py                   # Settings from kicad-mcp.json

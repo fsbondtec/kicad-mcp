@@ -1,0 +1,34 @@
+{
+  "manifest_version": "0.3",
+  "name": "kicad-mcp",
+  "display_name": "KiCad MCP",
+  "version": "0.0.0",
+  "description": "MCP server for KiCad: projects, schematics, DRC, net graphs, SPICE simulation and datasheet search",
+  "author": { "name": "F&S Bondtec" },
+  "repository": { "type": "git", "url": "https://github.com/fsbondtec/kicad-mcp" },
+  "homepage": "https://github.com/fsbondtec/kicad-mcp",
+  "license": "MIT",
+  "keywords": ["kicad", "eda", "pcb", "schematic", "spice", "datasheet"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/kicad-mcp.exe",
+    "mcp_config": {
+      "command": "${__dirname}/server/kicad-mcp.exe",
+      "args": [],
+      "env": {
+        "KICAD_MCP_CONFIG": "%LOCALAPPDATA%/kicad-mcp/kicad-mcp.json",
+        "KICAD_SEARCH_PATHS": "${user_config.project_dir}"
+      }
+    }
+  },
+  "user_config": {
+    "project_dir": {
+      "type": "directory",
+      "title": "KiCad project folder",
+      "description": "Additional folder with KiCad projects. Projects in the KiCad user folder (Documents/KiCad) are found without it.",
+      "required": false
+    }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["win32"] }
+}

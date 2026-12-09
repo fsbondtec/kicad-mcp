@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.fsbondtec/kicad-mcp",
+  "title": "KiCad MCP",
+  "description": "KiCad projects, schematics, DRC, net graphs, SPICE simulation and datasheet search",
+  "repository": { "url": "https://github.com/fsbondtec/kicad-mcp", "source": "github" },
+  "version": "0.0.0",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/fsbondtec/kicad-mcp/releases/download/v0.0.0/kicad-mcp-0.0.0.mcpb",
+      "version": "0.0.0",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
