@@ -28,7 +28,6 @@ The server is shipped as a standalone Windows program, Python is not needed.
 - Windows 10 or 11
 - KiCad 9.0 or higher (its `kicad-cli` and, for the SPICE simulation, its ngspice library are used)
 - An MCP client, e.g. Claude Desktop (the SPICE simulation form and the SVG viewer need a client that displays MCP apps)
-- About 3 GB of free memory per running server; every MCP client starts its own instance
 
 ### Install
 
@@ -355,7 +354,7 @@ See [Development Guide](docs/development.md) for more details.
 
 2. **Server starts and closes again, or tools fail**
    - Check the client's log, for Claude Desktop `%LOCALAPPDATA%\Claude\Logs\mcp-server-kicad.log` (older versions: `%APPDATA%\Claude\logs\`). The server writes its messages there.
-   - The server needs up to a minute to start; with little free memory it takes longer and the client may give up.
+   - The server needs up to a minute to start, the client may give up before.
    - For a log file of its own, set `LOG_FILE` in `kicad-mcp.json`, e.g. `"kicad-mcp.log"`.
 
 3. **"kicad-cli not found"** or **"Failed to load schematic"**
