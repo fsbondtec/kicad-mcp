@@ -18,6 +18,7 @@ Once indexed, Claude can call `search_datasheets` to retrieve relevant excerpts 
 |------|-------------|
 | `search_datasheets(query, k=4)` | Semantic search over all indexed datasheets.  |
 | `read_local_image(image_path)` | Loads an image extracted from a datasheet for visual inspection (diagrams, pinouts, timing charts). |
+| `update_datasheet_db(action="start")` | Starts the index build as a separate background process (`kicad-mcp --update-db`) that keeps running when the server restarts (and when the client closes, if the client lets child processes leave its job object). `action="status"` reports `running`, `done`, `error` or `aborted` with the phase and `done`/`total` datasheets. |
 
 ### Example prompts
 
@@ -68,10 +69,11 @@ The pipeline does not run on its own: build the index once after installing (las
 
 To build the index for the first time, or to update it after adding projects or parts:
 
+- From the AI assistant: ask it to run the `update_datasheet_db` tool (the only way for the Claude Desktop extension)
 - Installed exe: start menu *KiCad MCP > Update datasheet database* (runs `update_db.bat` next to `kicad-mcp.exe`), or run `kicad-mcp.exe --update-db`
 - From source: `uv run kicad-mcp --update-db`
 
-This runs the complete pipeline but processes only datasheets whose content has changed since the last run (hash-based diffing). For a full rebuild, delete `DATA_DIR` and `RAG_CACHE_DIR` first.
+This runs the complete pipeline but processes only datasheets whose content has changed since the last run (hash-based diffing). Index and database are saved after every datasheet, so an aborted build continues where it stopped. Only one build runs at a time, across all server instances and the start menu entry (`{RAG_CACHE_DIR}/update.lock`); progress is in `{RAG_CACHE_DIR}/update_status.json`, the output of a build started by the tool in `{RAG_CACHE_DIR}/update.log`. For a full rebuild, delete `DATA_DIR` and `RAG_CACHE_DIR` first.
 
 ## Network Access
 

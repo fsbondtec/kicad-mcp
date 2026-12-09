@@ -193,10 +193,9 @@ def setup_logging() -> None:
 def main() -> None:
     """Start the KiCad MCP server (blocking); with --update-db rebuild the datasheet index and exit."""
     if "--update-db" in sys.argv:
-        from kicad_mcp.utils.update_db import sync_database
+        from kicad_mcp.utils.update_db import run_update
 
-        sync_database()
-        return
+        sys.exit(run_update())
 
     setup_logging()
     logging.info("Starting KiCad MCP server...")

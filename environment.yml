@@ -45,6 +45,7 @@ dependencies:
     - sentence-transformers>=5.4.1
     - einops>=0.8.2
     - faiss-cpu>=1.7.0
+    - filelock>=3.12
     - PySpice>=1.5
     - numpy>=2.0
 

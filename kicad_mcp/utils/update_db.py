@@ -1,6 +1,8 @@
 """Builds the RAG index: datasheets of the KiCad projects -> markdown -> FAISS + SQLite."""
 import sys
+import time
 import hashlib
+import traceback
 import sqlite3
 import json
 import faiss
@@ -12,6 +14,7 @@ from kicad_mcp.utils.chunking_utils import chunk_file
 from kicad_mcp.utils.get_datasheets import run_pipeline
 
 from kicad_mcp.config import DATA_DIR, RAG_CACHE_DIR
+from kicad_mcp.utils import db_status
 
 MARKDOWN_DIR  = Path(DATA_DIR) / "markdown"
 CACHE_DIR     = Path(RAG_CACHE_DIR)
@@ -52,6 +55,7 @@ def sync_database():
     Removes index entries for markdown files that no longer exist.
     """
     print("=== Pipeline: PDF → Markdown ===", file=sys.stderr)
+    db_status.write_status(phase="downloading and converting datasheets")
     run_pipeline() 
 
     print("start faiss + sql Lite", file=sys.stderr)
@@ -85,13 +89,14 @@ def sync_database():
         if ids_to_delete:
             index.remove_ids(np.array(ids_to_delete, dtype=np.int64))
         cursor.execute("DELETE FROM chunks WHERE source = ?", (removed,))
-        conn.commit()
         faiss.write_index(index, str(FAISS_FILE))
+        conn.commit()
 
     updated_count = 0
 
-    for md_path in md_files:
+    for i, md_path in enumerate(md_files, 1):
         source_name = md_path.stem
+        db_status.write_status(phase="embedding", done=i - 1, total=len(md_files), current=source_name)
         current_hash = get_file_hash(md_path)
 
         cursor.execute("SELECT file_hash FROM chunks WHERE source = ? LIMIT 1", (source_name,))
@@ -109,8 +114,8 @@ def sync_database():
             if ids_to_delete:
                 index.remove_ids(np.array(ids_to_delete, dtype=np.int64))
             cursor.execute("DELETE FROM chunks WHERE source = ?", (source_name,))
-            conn.commit()
             faiss.write_index(index, str(FAISS_FILE))
+            conn.commit()
         else:
             print(f"new datasheet: {source_name}...", file=sys.stderr)
 
@@ -141,10 +146,36 @@ def sync_database():
         faiss.normalize_L2(embeddings)
         index.add_with_ids(embeddings, np.array(db_ids, dtype=np.int64))
 
-        # commit DB and FAISS every file 
-        conn.commit()
+        # save after every file, so an aborted build continues here; FAISS first (see above)
         faiss.write_index(index, str(FAISS_FILE))
+        conn.commit()
         updated_count += 1
 
     conn.close()
     print(f"sync completed: {updated_count} file(s) updated", file=sys.stderr)
+
+
+def run_update(lock=None) -> int:
+    """Build the index unless another build is running; record progress and result in the status file.
+
+    lock: already acquired lock file (main.py takes it before the slow imports and marks the start),
+    else it is taken here.
+    """
+    if lock is None:
+        lock = db_status.acquire_lock(wait=5)
+        if lock is None:
+            print("A datasheet index build is already running.", file=sys.stderr)
+            return 1
+        db_status.mark_started()
+    now = lambda: time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        sync_database()
+        db_status.write_status(state="done", phase="", current="", message="Datasheet index updated.",
+                               finished=now())
+        return 0
+    except Exception as e:
+        traceback.print_exc(file=sys.stderr)
+        db_status.write_status(state="error", message=f"{type(e).__name__}: {e}", finished=now())
+        return 1
+    finally:
+        lock.release()

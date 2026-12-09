@@ -33,14 +33,57 @@ class TestLoad:
         with pytest.raises(FileNotFoundError):
             rag._load()
 
-    def test_already_loaded_is_noop(self, monkeypatch):
+    def _files(self, tmp_path, monkeypatch, rag):
+        faiss_path = tmp_path / "index.faiss"
+        db_path = tmp_path / "data.db"
+        faiss_path.write_bytes(b"placeholder")
+        db_path.write_bytes(b"placeholder")
+        monkeypatch.setattr(rag, "FAISS_FILE", faiss_path)
+        monkeypatch.setattr(rag, "DB_FILE", db_path)
+        return faiss_path
+
+    def test_already_loaded_is_noop(self, tmp_path, monkeypatch):
         import kicad_mcp.utils.search_rag as rag
-        sentinel = MagicMock()
-        monkeypatch.setattr(rag, "_model", sentinel)
+        faiss_path = self._files(tmp_path, monkeypatch, rag)
+        model, index = MagicMock(), MagicMock()
+        monkeypatch.setattr(rag, "_model", model)
+        monkeypatch.setattr(rag, "_index", index)
+        monkeypatch.setattr(rag, "_index_mtime", faiss_path.stat().st_mtime)
 
-        rag._load()
+        with patch("faiss.read_index") as read_index:
+            rag._load()
 
-        assert rag._model is sentinel 
+        read_index.assert_not_called()
+        assert rag._model is model and rag._index is index
+
+    def test_changed_index_file_is_reloaded(self, tmp_path, monkeypatch):
+        """A build in another process rewrites the index file; the next search must use it."""
+        import kicad_mcp.utils.search_rag as rag
+        self._files(tmp_path, monkeypatch, rag)
+        model, new_index = MagicMock(), MagicMock()
+        monkeypatch.setattr(rag, "_model", model)
+        monkeypatch.setattr(rag, "_index", MagicMock())
+        monkeypatch.setattr(rag, "_index_mtime", 0.0)
+
+        with patch("faiss.read_index", return_value=new_index):
+            rag._load()
+
+        assert rag._index is new_index
+        assert rag._model is model  # the model is not loaded again
+
+    def test_unreadable_index_keeps_old_one(self, tmp_path, monkeypatch):
+        """While the build writes the file, a failed read keeps the previous index."""
+        import kicad_mcp.utils.search_rag as rag
+        self._files(tmp_path, monkeypatch, rag)
+        old_index = MagicMock()
+        monkeypatch.setattr(rag, "_model", MagicMock())
+        monkeypatch.setattr(rag, "_index", old_index)
+        monkeypatch.setattr(rag, "_index_mtime", 0.0)
+
+        with patch("faiss.read_index", side_effect=RuntimeError("truncated")):
+            rag._load()
+
+        assert rag._index is old_index
 
     def test_loads_model_and_index(self, tmp_path, monkeypatch):
         import kicad_mcp.utils.search_rag as rag
@@ -84,8 +127,13 @@ class TestSearch:
             np.array([faiss_ids], dtype="int64"),
         )
 
+        faiss_path = tmp_path / "test.faiss"
+        faiss_path.write_bytes(b"placeholder")
+
         monkeypatch.setattr(rag, "_model", mock_model)
         monkeypatch.setattr(rag, "_index", mock_index)
+        monkeypatch.setattr(rag, "_index_mtime", faiss_path.stat().st_mtime)
+        monkeypatch.setattr(rag, "FAISS_FILE", faiss_path)
         monkeypatch.setattr(rag, "DB_FILE", db)
 
         return rag

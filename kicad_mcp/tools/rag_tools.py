@@ -1,11 +1,65 @@
+import os
+import subprocess
+import sys
+import time
 from pathlib import Path
+from typing import Literal
 from fastmcp import FastMCP
 from fastmcp.utilities.types import Image
 from kicad_mcp.config import DATA_DIR
+from kicad_mcp.utils import db_status
 from kicad_mcp.utils.search_rag import search
 
 
+def _start_update_process() -> None:
+    """Start 'kicad-mcp --update-db' as a detached process"""
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable, "--update-db"]
+    else:
+        cmd = [sys.executable, str(Path(__file__).resolve().parents[2] / "main.py"), "--update-db"]
+    db_status.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(db_status.LOG_FILE, "w", encoding="utf-8") as log:
+        kwargs = dict(stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True)
+        if os.name == "nt":
+            flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+            try:
+                subprocess.Popen(cmd, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **kwargs)
+            except OSError:  
+                subprocess.Popen(cmd, creationflags=flags, **kwargs)
+        else:
+            subprocess.Popen(cmd, start_new_session=True, **kwargs)
+
+
 def register_rag_tools(mcp: FastMCP) -> None:
+
+    @mcp.tool()
+    def update_datasheet_db(action: Literal["start", "status"] = "start") -> dict:
+        """
+        Build or update the datasheet index used by search_datasheets.
+
+        Collects the datasheet URLs of all KiCad projects, downloads new PDFs, converts
+        them to markdown and embeds them. Only new or changed datasheets are processed;
+        an aborted build continues where it stopped..
+        """
+        status = db_status.read_status()
+        if db_status.is_running():
+            return {**status, "state": "running"}
+        if action == "status":
+            if status.get("state") == "running":  # process ended without finishing
+                return {**status, "state": "aborted",
+                        "message": f"The last build was aborted, start it again to continue. Log: {db_status.LOG_FILE}"}
+            return status or {"state": "idle", "message": "No index build has run yet."}
+        _start_update_process()
+        # the new process takes the lock within a few seconds; until then report nothing as started
+        deadline = time.monotonic() + 30
+        while not db_status.is_running():
+            if time.monotonic() > deadline:
+                return {"state": "error",
+                        "message": f"The index build process did not start. Log: {db_status.LOG_FILE}"}
+            time.sleep(0.5)
+        return {"state": "started",
+                "message": f"Index build started in the background. Log: {db_status.LOG_FILE}. "
+                           "Call update_datasheet_db(action='status') for the progress."}
 
     @mcp.tool()
     async def search_datasheets(query: str, k: int = 4) -> dict:

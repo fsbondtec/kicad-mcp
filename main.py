@@ -24,6 +24,18 @@ if __name__ == "__main__":
 
         sys.exit(cli(sys.argv[1:]))
 
+    if "--update-db" in sys.argv:
+        from kicad_mcp.utils import db_status
+
+        lock = db_status.acquire_lock(wait=5)
+        if lock is None:
+            print("A datasheet index build is already running.", file=sys.stderr)
+            sys.exit(1)
+        db_status.mark_started()
+        from kicad_mcp.utils.update_db import run_update
+
+        sys.exit(run_update(lock))
+
     from kicad_mcp.server import main
 
     main()

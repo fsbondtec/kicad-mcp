@@ -12,21 +12,30 @@ FAISS_FILE    = CACHE_DIR / "kicad_index.faiss"
 
 _model = None
 _index = None
+_index_mtime = None
 
 def _load():
-    """Load the embedding model and FAISS index on first call; no-op on subsequent calls."""
-    global _model, _index
-    if _model is not None:
-        return
+    """Load the embedding model on first call; (re)load the FAISS index whenever the file changed,
+    e.g. by a build running in another process."""
+    global _model, _index, _index_mtime
 
     if not FAISS_FILE.exists() or not DB_FILE.exists():
         raise FileNotFoundError(
-            "RAG index not found. Build it with update_db.bat next to kicad-mcp.exe "
-            "(or 'kicad-mcp.exe --update-db')."
+            "RAG index not found. Build it with the update_datasheet_db tool, "
+            "update_db.bat next to kicad-mcp.exe or 'kicad-mcp.exe --update-db'."
         )
+    mtime = FAISS_FILE.stat().st_mtime
+    if _index is not None and mtime == _index_mtime:
+        return
 
-    _model = SentenceTransformer("nomic-ai/nomic-embed-text-v1.5", trust_remote_code=True)
-    _index = faiss.read_index(str(FAISS_FILE))
+    if _model is None:
+        _model = SentenceTransformer("nomic-ai/nomic-embed-text-v1.5", trust_remote_code=True)
+    try:
+        _index = faiss.read_index(str(FAISS_FILE))
+        _index_mtime = mtime
+    except RuntimeError:
+        if _index is None:  # file is being written right now and there is no older index
+            raise
 
 
 def search(query: str, top_k: int = 4) -> list[tuple[str, float]]:
