@@ -190,6 +190,26 @@ def setup_logging() -> None:
     )
 
 
+def move_stdin_off_fd0() -> None:
+    """Read the MCP messages from a duplicate of stdin and point file descriptor 0 to NUL.
+
+    The MCP stdin reader blocks in the C runtime's read() on fd 0 and holds that fd's lock
+    until the client sends the next message. The Fortran runtime in scipy (imported by
+    sentence-transformers in the preload thread) touches fd 0 when its DLL is loaded and
+    then waits for that lock: the import hangs until the next message arrives. A duplicate
+    fd has its own lock, so the reader no longer blocks fd 0.
+    """
+    if os.name != "nt":
+        return
+    try:
+        sys.stdin = open(os.dup(0), "r", encoding="utf-8")
+        devnull = os.open(os.devnull, os.O_RDONLY)
+        os.dup2(devnull, 0)
+        os.close(devnull)
+    except OSError as e:
+        logging.warning(f"Could not move stdin off fd 0: {e}")
+
+
 def main() -> None:
     """Start the KiCad MCP server (blocking); with --update-db rebuild the datasheet index and exit."""
     if "--update-db" in sys.argv:
@@ -213,7 +233,9 @@ def main() -> None:
 
     server = create_server()
 
-    # load the datasheet search (PyTorch, model, index) while the server already answers
+    # load the datasheet search (PyTorch, model, index) while the server already answers;
+    # first free fd 0, otherwise the import in the background thread hangs (see above)
+    move_stdin_off_fd0()
     from kicad_mcp.utils.search_rag import start_preload
 
     if start_preload():
