@@ -27,7 +27,7 @@ SetCompressor /SOLID lzma
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TEXT "This installs the ${APP} server ${VERSION} for KiCad projects.$\r$\n$\r$\nKiCad must be installed. Please close Claude Desktop, Claude Code, Cursor and VS Code before continuing, so the server files and client configs are not in use.$\r$\n$\r$\nClick Next to continue."
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Build the datasheet database now (takes several minutes, needs internet)"
+!define MUI_FINISHPAGE_RUN_TEXT "Build the datasheet database now (minutes to hours, needs internet)"
 !define MUI_FINISHPAGE_RUN_FUNCTION RunUpdateDb
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !define MUI_FINISHPAGE_TEXT "${APP} is installed. Restart your AI assistant to load the server.$\r$\n$\r$\nThe datasheet database can also be built later from the start menu (KiCad MCP > Update datasheet database)."

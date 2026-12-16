@@ -111,7 +111,7 @@ Remove-Item "$env:LOCALAPPDATA\Programs\kicad-mcp\kicad-mcp.json"
 
 1. **"RAG index not found" or missing results**
    - **Problem:** The index has not been built yet, or new parts were added since
-   - **Solution:** Run *KiCad MCP > Update datasheet database* from the start menu (or `kicad-mcp.exe --update-db`). It needs internet and takes several minutes
+   - **Solution:** Run *KiCad MCP > Update datasheet database* from the start menu (or `kicad-mcp.exe --update-db`). It needs internet and takes several minutes to hours, depending on the number of datasheets
 
 2. **A part's datasheet is missing**
    - **Problem:** The symbol has no datasheet URL in KiCad, or the download failed

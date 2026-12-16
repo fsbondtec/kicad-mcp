@@ -2,9 +2,12 @@
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "kicad_mcp/__init__.py"
+
 [project]
 name = "kicad-mcp"
-version = "0.1.0"
+dynamic = ["version"]  # __version__ in kicad_mcp/__init__.py, set from the tag by the release workflow
 description = "Model Context Protocol (MCP) server for KiCad electronic design automation (EDA) files"
 readme = "README.md"
 license = { text = "MIT" }

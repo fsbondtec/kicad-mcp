@@ -37,7 +37,7 @@ The server is shipped as a standalone Windows program, Python is not needed.
    - **KiCad projects folder**: the server searches this folder and all its subfolders for KiCad projects.
    - **KiCad installation**: the newest installed KiCad is preselected; the folder must contain `bin\kicad-cli.exe`.
    - **Register in AI assistants**: the installer adds the server to the MCP configuration of the selected clients.
-   - **Datasheet database** (optional, last page): builds the index for the datasheet search. It takes several minutes and needs internet, but you can also run it later.
+   - **Datasheet database** (optional, last page): builds the index for the datasheet search. It takes several minutes to hours, depending on the number of datasheets, and needs internet, but you can also run it later.
 4. Restart your AI assistant. The server shows up as `kicad`.
 
 The start menu folder **KiCad MCP** contains:
@@ -66,7 +66,7 @@ Each release also contains `kicad-mcp-<version>.mcpb`, the same program as a Cla
 
 1. Download `kicad-mcp-<version>.mcpb` from the [latest release](https://github.com/fsbondtec/kicad-mcp/releases/latest).
 2. Open it with a double click or drag it into Claude Desktop (*Settings > Extensions*). Optionally choose an additional KiCad project folder; projects in `Documents\KiCad` are found without it.
-3. Build the datasheet database by asking Claude to run the `update_datasheet_db` tool. It runs in the background, needs internet and can take hours on the first run; ask for its status in between.
+3. Build the datasheet database by asking Claude to run the `update_datasheet_db` tool. It runs in the background, needs internet and takes several minutes to hours, depending on the number of datasheets; ask for its status in between.
 
 Claude Desktop installs and updates the extension itself. Configuration and datasheet database are kept outside the extension in `%LOCALAPPDATA%\kicad-mcp`, so they survive updates. The extension only works in clients that support MCPB; for Claude Code, Cursor or VS Code use the installer.
 
@@ -307,7 +307,7 @@ The exe and the installer are built by GitHub Actions ([.github/workflows/releas
 
 - **Manual run** (*Actions > Release > Run workflow*): builds only, the installer, the portable zip and the `.mcpb` can be downloaded from the run's *Artifacts* for 7 days. Run it from a branch, not from a tag, otherwise the release and the registry entry are created.
 
-The MCPB bundle is `dist\kicad-mcp\` in a `server\` folder plus [mcpb/manifest.json](mcpb/manifest.json). Keep `version` in `pyproject.toml` in step with the tag; the versions in `manifest.json` and `server.json` are set by the workflow.
+The MCPB bundle is `dist\kicad-mcp\` in a `server\` folder plus [mcpb/manifest.json](mcpb/manifest.json). The version comes only from the tag: the workflow writes it into `__version__` in `kicad_mcp/__init__.py` (which `pyproject.toml` reads), `manifest.json` and `server.json` before the build. In the repository these hold the placeholders `0.0.0.dev0` and `0.0.0`, nothing has to be changed by hand.
 
 ## Development Guide
 

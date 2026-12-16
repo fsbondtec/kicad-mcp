@@ -18,17 +18,20 @@ jobs:
 
       - uses: astral-sh/setup-uv@v6
 
-      - name: Install dependencies
-        run: uv sync --frozen --no-dev --group build
-
       - name: Version from tag
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+            VERSION="${GITHUB_REF_NAME#v}"
+            sed -i "s/^__version__ = \"[^\"]*\"/__version__ = \"$VERSION\"/" kicad_mcp/__init__.py
+            grep -q "^__version__ = \"$VERSION\"" kicad_mcp/__init__.py || { echo "__version__ not set"; exit 1; }
           else
-            echo "VERSION=0.0.0-dev" >> $GITHUB_ENV
+            VERSION="0.0.0-dev"
           fi
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+
+      - name: Install dependencies
+        run: uv sync --frozen --no-dev --group build
 
       - name: Build exe (PyInstaller)
         run: .venv\Scripts\python.exe -m PyInstaller kicad-mcp.spec --noconfirm
