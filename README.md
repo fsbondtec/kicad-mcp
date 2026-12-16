@@ -354,7 +354,7 @@ See [Development Guide](docs/development.md) for more details.
 
 2. **Server starts and closes again, or tools fail**
    - Check the client's log, for Claude Desktop `%LOCALAPPDATA%\Claude\Logs\mcp-server-kicad.log` (older versions: `%APPDATA%\Claude\logs\`). The server writes its messages there.
-   - The server needs up to a minute to start, the client may give up before.
+   - The server answers within a few seconds; the datasheet search is loaded in the background afterwards. If `search_datasheets` reports that it is still loading, ask again a little later.
    - For a log file of its own, set `LOG_FILE` in `kicad-mcp.json`, e.g. `"kicad-mcp.log"`.
 
 3. **"kicad-cli not found"** or **"Failed to load schematic"**

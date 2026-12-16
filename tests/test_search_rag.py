@@ -210,3 +210,99 @@ class TestSearch:
 
         call_args = rag._model.encode.call_args[0][0]
         assert call_args[0].startswith("search_query:")
+
+
+class TestPreload:
+    def _files(self, tmp_path, monkeypatch, rag):
+        faiss_path = tmp_path / "index.faiss"
+        db_path = tmp_path / "data.db"
+        faiss_path.write_bytes(b"placeholder")
+        db_path.write_bytes(b"placeholder")
+        monkeypatch.setattr(rag, "FAISS_FILE", faiss_path)
+        monkeypatch.setattr(rag, "DB_FILE", db_path)
+
+    def test_importing_the_module_loads_no_heavy_libraries(self):
+        """faiss and sentence_transformers are imported on first use, not at server start."""
+        import subprocess, sys
+        code = (
+            "import sys, kicad_mcp.utils.search_rag, kicad_mcp.tools.rag_tools; "
+            "print('sentence_transformers' in sys.modules, 'torch' in sys.modules, 'faiss' in sys.modules)"
+        )
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+        assert out.stdout.split() == ["False", "False", "False"]
+
+    def test_no_index_starts_nothing(self, tmp_path, monkeypatch):
+        import kicad_mcp.utils.search_rag as rag
+        monkeypatch.setattr(rag, "FAISS_FILE", tmp_path / "missing.faiss")
+        monkeypatch.setattr(rag, "DB_FILE", tmp_path / "missing.db")
+
+        assert rag.start_preload() is False
+        assert rag.is_ready()
+
+    def test_preload_loads_in_background(self, tmp_path, monkeypatch):
+        import threading
+        import kicad_mcp.utils.search_rag as rag
+        self._files(tmp_path, monkeypatch, rag)
+        release = threading.Event()
+        loaded = []
+
+        def slow_load():
+            release.wait(5)
+            loaded.append(True)
+
+        monkeypatch.setattr(rag, "_load", slow_load)
+
+        assert rag.start_preload() is True
+        assert not rag.is_ready()  # start_preload returns before the loading is done
+        release.set()
+        assert rag._ready.wait(5)
+        assert loaded == [True]
+
+    def test_failed_preload_still_sets_ready(self, tmp_path, monkeypatch):
+        """search() then tries again and reports the error instead of waiting forever."""
+        import kicad_mcp.utils.search_rag as rag
+        self._files(tmp_path, monkeypatch, rag)
+
+        def broken_load():
+            raise RuntimeError("index broken")
+
+        monkeypatch.setattr(rag, "_load", broken_load)
+
+        rag.start_preload()
+        assert rag._ready.wait(5)
+
+
+class TestSearchDatasheetsTool:
+    async def _call(self, query="I2C address"):
+        from fastmcp import Client, FastMCP
+        from kicad_mcp.tools.rag_tools import register_rag_tools
+
+        mcp = FastMCP("test")
+        register_rag_tools(mcp)
+        async with Client(mcp) as client:
+            result = await client.call_tool("search_datasheets", {"query": query})
+        return result.structured_content
+
+    async def test_still_loading_after_timeout(self, monkeypatch):
+        import kicad_mcp.utils.search_rag as rag
+        from kicad_mcp.tools import rag_tools
+        monkeypatch.setattr(rag, "is_ready", lambda: False)
+        monkeypatch.setattr(rag_tools, "PRELOAD_WAIT_SECONDS", 1)
+
+        data = await self._call()
+
+        assert data["success"] is False
+        assert "still loading" in data["message"]
+
+    async def test_waits_for_preload_then_searches(self, monkeypatch):
+        import kicad_mcp.utils.search_rag as rag
+        states = iter([False, True])
+        monkeypatch.setattr(rag, "is_ready", lambda: next(states, True))
+        monkeypatch.setattr(rag, "search", lambda query, top_k=4: [
+            {"text": "addr 0x48", "score": 0.9, "source": "tmp102.pdf", "path": "", "section": "", "images": []}
+        ])
+
+        data = await self._call()
+
+        assert data["success"] is True
+        assert data["results"][0]["text"] == "addr 0x48"

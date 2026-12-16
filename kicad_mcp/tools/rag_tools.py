@@ -1,14 +1,18 @@
+import asyncio
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Literal
-from fastmcp import FastMCP
+from fastmcp import Context, FastMCP
 from fastmcp.utilities.types import Image
 from kicad_mcp.config import DATA_DIR
 from kicad_mcp.utils import db_status
-from kicad_mcp.utils.search_rag import search
+from kicad_mcp.utils import search_rag
+
+
+PRELOAD_WAIT_SECONDS = 30
 
 
 def _start_update_process() -> None:
@@ -62,7 +66,7 @@ def register_rag_tools(mcp: FastMCP) -> None:
                            "Call update_datasheet_db(action='status') for the progress."}
 
     @mcp.tool()
-    async def search_datasheets(query: str, k: int = 4) -> dict:
+    async def search_datasheets(query: str, k: int = 4, ctx: Context | None = None) -> dict:
         """
         Search the indexed component datasheets for technical information.
 
@@ -90,7 +94,23 @@ def register_rag_tools(mcp: FastMCP) -> None:
             Return die path to the pdf file where the information is from
             Returns an empty list if the RAG index is not yet ready.
         """
-        results = search(query, top_k=k)
+        # the model and index are loaded in a background thread after the server start
+        waited = 0
+        while not search_rag.is_ready():
+            if waited >= PRELOAD_WAIT_SECONDS:
+                return {
+                    "success": False,
+                    "message": "The datasheet search is still loading (the first start after "
+                               "installing can take a minute). Try again in a few seconds.",
+                    "results": [],
+                }
+            if ctx is not None:
+                await ctx.report_progress(waited, PRELOAD_WAIT_SECONDS, "Loading the datasheet search")
+            await asyncio.sleep(1)
+            waited += 1
+
+        # in a worker thread, so the embedding does not block the other tools
+        results = await asyncio.to_thread(search_rag.search, query, k)
 
         if not results:
             return {

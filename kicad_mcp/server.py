@@ -213,6 +213,12 @@ def main() -> None:
 
     server = create_server()
 
+    # load the datasheet search (PyTorch, model, index) while the server already answers
+    from kicad_mcp.utils.search_rag import start_preload
+
+    if start_preload():
+        logging.info("Loading the datasheet search in the background")
+
     try:
         server.run()  # FastMCP manages its own event loop
     except KeyboardInterrupt:

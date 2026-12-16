@@ -1,8 +1,8 @@
 import json
+import logging
 import sqlite3
+import threading
 from pathlib import Path
-import faiss
-from sentence_transformers import SentenceTransformer
 
 from kicad_mcp.config import RAG_CACHE_DIR
 
@@ -10,9 +10,27 @@ CACHE_DIR     = Path(RAG_CACHE_DIR)
 DB_FILE       = CACHE_DIR / "kicad_data.db"
 FAISS_FILE    = CACHE_DIR / "kicad_index.faiss"
 
+
+faiss = None
+SentenceTransformer = None
+
 _model = None
 _index = None
 _index_mtime = None
+_load_lock = threading.Lock()
+_ready = threading.Event()
+_ready.set()  # cleared only while a preload is running
+
+
+def _import_libs():
+    global faiss, SentenceTransformer
+    if faiss is None:
+        import faiss as _faiss
+        faiss = _faiss
+    if SentenceTransformer is None:
+        from sentence_transformers import SentenceTransformer as _SentenceTransformer
+        SentenceTransformer = _SentenceTransformer
+
 
 def _load():
     """Load the embedding model on first call; (re)load the FAISS index whenever the file changed,
@@ -24,18 +42,44 @@ def _load():
             "RAG index not found. Build it with the update_datasheet_db tool, "
             "update_db.bat next to kicad-mcp.exe or 'kicad-mcp.exe --update-db'."
         )
-    mtime = FAISS_FILE.stat().st_mtime
-    if _index is not None and mtime == _index_mtime:
-        return
+    with _load_lock: 
+        _import_libs()
+        mtime = FAISS_FILE.stat().st_mtime
+        if _index is not None and mtime == _index_mtime:
+            return
 
-    if _model is None:
-        _model = SentenceTransformer("nomic-ai/nomic-embed-text-v1.5", trust_remote_code=True)
+        if _model is None:
+            _model = SentenceTransformer("nomic-ai/nomic-embed-text-v1.5", trust_remote_code=True)
+        try:
+            _index = faiss.read_index(str(FAISS_FILE))
+            _index_mtime = mtime
+        except RuntimeError:
+            if _index is None:  # file is being written right now and there is no older index
+                raise
+
+
+def _preload():
     try:
-        _index = faiss.read_index(str(FAISS_FILE))
-        _index_mtime = mtime
-    except RuntimeError:
-        if _index is None:  # file is being written right now and there is no older index
-            raise
+        _load()
+        logging.info("Datasheet search loaded")
+    except Exception as e:  
+        logging.warning(f"Preloading the datasheet search failed: {e}")
+    finally:
+        _ready.set()
+
+
+def start_preload() -> bool:
+    """Load model and index in a background thread if an index exists. Returns True if started."""
+    if not FAISS_FILE.exists() or not DB_FILE.exists():
+        return False
+    _ready.clear()
+    threading.Thread(target=_preload, name="datasheet-search-preload", daemon=True).start()
+    return True
+
+
+def is_ready() -> bool:
+    """False while the preload thread is still loading."""
+    return _ready.is_set()
 
 
 def search(query: str, top_k: int = 4) -> list[tuple[str, float]]:
