@@ -242,11 +242,12 @@ Section "Uninstall"
 
   ; user files: kept unless the user explicitly says yes 
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
-    "Also delete the configuration (kicad-mcp.json) and the datasheet database (data, rag_cache)?" \
+    "Also delete the configuration (kicad-mcp.json), the datasheet database (data, rag_cache) and the DRC history (drc_history)?" \
     /SD IDNO IDNO keep_user_files
     Delete "$INSTDIR\kicad-mcp.json"
     RMDir /r "$INSTDIR\data"
     RMDir /r "$INSTDIR\rag_cache"
+    RMDir /r "$INSTDIR\drc_history"
   keep_user_files:
   RMDir "$INSTDIR"  ; only removed when empty
 

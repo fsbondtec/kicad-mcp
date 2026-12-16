@@ -48,7 +48,7 @@ The start menu folder **KiCad MCP** contains:
 ### Update and uninstall
 
 - **Update**: run the installer of the new version. Your configuration and datasheet database are kept, so the folder pages are skipped.
-- **Uninstall**: via the start menu or Windows *Settings > Apps*. You are asked whether the configuration and the datasheet database should be deleted as well.
+- **Uninstall**: via the start menu or Windows *Settings > Apps*. You are asked whether the configuration, the datasheet database and the DRC history should be deleted as well.
 
 ### Portable version
 
@@ -68,11 +68,11 @@ Each release also contains `kicad-mcp-<version>.mcpb`, the same program as a Cla
 2. Open it with a double click or drag it into Claude Desktop (*Settings > Extensions*). Optionally choose an additional KiCad project folder; projects in `Documents\KiCad` are found without it.
 3. Build the datasheet database by asking Claude to run the `update_datasheet_db` tool. It runs in the background, needs internet and takes several minutes to hours, depending on the number of datasheets; ask for its status in between.
 
-Claude Desktop installs and updates the extension itself. Configuration and datasheet database are kept outside the extension in `%LOCALAPPDATA%\kicad-mcp`, so they survive updates. The extension only works in clients that support MCPB; for Claude Code, Cursor or VS Code use the installer.
+Claude Desktop installs and updates the extension itself. Configuration, datasheet database and DRC history are kept outside the extension in `%USERPROFILE%\.kicad-mcp`, so they survive updates. 
 
 ## Configuration
 
-The settings are stored in `kicad-mcp.json` next to `kicad-mcp.exe` (MCPB extension: `%LOCALAPPDATA%\kicad-mcp\kicad-mcp.json`). The file is created with default values on the first start. Restart your AI assistant after changing it.
+The settings are stored in `kicad-mcp.json` next to `kicad-mcp.exe` (MCPB extension: `%USERPROFILE%\.kicad-mcp\kicad-mcp.json`). The file is created with default values on the first start. Restart your AI assistant after changing it.
 
 | Setting | Description | Default |
 |---------|-------------|---------|
@@ -161,7 +161,7 @@ For more examples, see the [guides](#documentation).
 | `kicad://drc/{project_path}` | Current DRC report |
 | `kicad://drc/history/{project_path}` | DRC history with trend |
 
-**Files written by the server:** the path highlighting tools write SVG files into the project folder (the PCB SVG into `CAM\` if that folder exists) and overwrite them on the next call. DRC results are stored in `%APPDATA%\kicad_mcp\drc_history\`, datasheets and the search index in `DATA_DIR` and `RAG_CACHE_DIR`. Nothing else in your projects is changed. The server opens no network port; the SVG viewer gets the images through the MCP connection.
+**Files written by the server:** the path highlighting tools write SVG files into the project folder (the PCB SVG into `CAM\` if that folder exists) and overwrite them on the next call. DRC results are stored in `drc_history\` next to `kicad-mcp.json`, datasheets and the search index in `DATA_DIR` and `RAG_CACHE_DIR`. Nothing else in your projects is changed. The server opens no network port; the SVG viewer gets the images through the MCP connection.
 
 ## Natural Language Interaction
 

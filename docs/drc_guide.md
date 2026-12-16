@@ -28,7 +28,7 @@ The checks run with `kicad-cli`, so KiCad does not need to be open.
 | `kicad://drc/{project_path}` (resource) | Report of the current DRC: summary, categories, details, recommendations |
 | `kicad://drc/history/{project_path}` (resource) | History report: trend, all runs, progress since the first check |
 
-The history is stored in `%APPDATA%\kicad_mcp\drc_history\` and kept when the server is uninstalled.
+The history is stored in `drc_history\` next to `kicad-mcp.json` (installer: `%LOCALAPPDATA%\Programs\kicad-mcp\drc_history\`, MCPB extension: `%USERPROFILE%\.kicad-mcp\drc_history\`). On uninstall you are asked whether it should be deleted.
 
 ## Using DRC Features
 

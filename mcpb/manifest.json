@@ -16,7 +16,7 @@
       "command": "${__dirname}/server/kicad-mcp.exe",
       "args": [],
       "env": {
-        "KICAD_MCP_CONFIG": "%LOCALAPPDATA%/kicad-mcp/kicad-mcp.json",
+        "KICAD_MCP_CONFIG": "%USERPROFILE%/.kicad-mcp/kicad-mcp.json",
         "KICAD_SEARCH_PATHS": "${user_config.project_dir}"
       }
     }

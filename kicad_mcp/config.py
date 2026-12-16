@@ -78,7 +78,7 @@ if getattr(sys, "frozen", False):
 else:
     _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# kicad-mcp.json in _APP_DIR, or KICAD_MCP_CONFIG (e.g. %LOCALAPPDATA%\kicad-mcp\kicad-mcp.json
+# kicad-mcp.json in _APP_DIR, or KICAD_MCP_CONFIG (MCPB extension: %USERPROFILE%\.kicad-mcp\kicad-mcp.json)
 CONFIG_FILE = os.path.expandvars(
     os.environ.get("KICAD_MCP_CONFIG") or os.path.join(_APP_DIR, "kicad-mcp.json")
 )
