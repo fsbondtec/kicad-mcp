@@ -85,7 +85,7 @@ CONFIG_FILE = os.path.expandvars(
 # Base directory: relative paths in the config (data/, rag_cache/) are taken relative to it.
 BASE_DIR = os.path.dirname(os.path.abspath(CONFIG_FILE))
 _DEFAULT_CONFIG = {
-    "KICAD_APP_PATH": _DEFAULT_APP_PATH,  # "" = automatic
+    "KICAD_APP_PATH": _DEFAULT_APP_PATH, 
     "KICAD_USER_DIR": _DEFAULT_USER_DIR,
     "SEARCH_PATHS": [],
     "DATA_DIR": "data",
@@ -134,8 +134,7 @@ DATA_DIR = _path(_config["DATA_DIR"])
 RAG_CACHE_DIR = _path(_config["RAG_CACHE_DIR"])
 LOG_FILE = _path(_config["LOG_FILE"]) if _config["LOG_FILE"] else ""
 
-# Additional project search paths: SEARCH_PATHS from the config file plus the
-# comma-separated environment variable KICAD_SEARCH_PATHS
+# Additional project search paths: SEARCH_PATHS from the config file
 ADDITIONAL_SEARCH_PATHS = []
 for path in list(_config["SEARCH_PATHS"]) + os.environ.get("KICAD_SEARCH_PATHS", "").split(","):
     if path.strip():

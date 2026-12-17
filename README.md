@@ -328,7 +328,6 @@ kicad-mcp/
 │   ├── server.py                   # MCP server setup
 │   ├── config.py                   # Settings from kicad-mcp.json
 │   ├── connect.py                  # Register the server in MCP clients
-│   ├── context.py                  # Lifespan management and shared context
 │   ├── resources/                  # Resource handlers
 │   ├── tools/                      # Tool handlers
 │   ├── prompts/                    # Prompt templates (none yet)

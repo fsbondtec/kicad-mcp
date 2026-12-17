@@ -7,7 +7,6 @@ import os
 import signal
 import sys
 import logging
-import functools
 from typing import Callable
 from fastmcp import FastMCP
 
@@ -26,9 +25,6 @@ from kicad_mcp.tools.spice_tools import register_spice_tools
 from kicad_mcp.tools.rag_tools import register_rag_tools
 
 # Import prompt handlers
-
-# Import context management
-from kicad_mcp.context import kicad_lifespan
 
 # Track cleanup handlers
 cleanup_handlers = []
@@ -116,26 +112,9 @@ def create_server() -> FastMCP:
     """Create and configure the KiCad MCP server."""
     logging.info(f"Initializing KiCad MCP server")
 
-    # Try to set up KiCad Python path - Removed
-    # kicad_modules_available = setup_kicad_python_path()
-    kicad_modules_available = False  # Set to False as we removed the setup logic
-
-    # if kicad_modules_available:
-    #     print("KiCad Python modules successfully configured")
-    # else:
-    # Always print this now, as we rely on CLI
-    logging.info(
-        f"KiCad Python module setup removed; relying on kicad-cli for external operations."
-    )
-
-    # Build a lifespan callable with the kwarg baked in (FastMCP 2.x dropped lifespan_kwargs)
-    lifespan_factory = functools.partial(
-        kicad_lifespan, kicad_modules_available=kicad_modules_available
-    )
-
     # Initialize FastMCP server
-    mcp = FastMCP("KiCad", lifespan=lifespan_factory)
-    logging.info(f"Created FastMCP server instance with lifespan management")
+    mcp = FastMCP("KiCad")
+    logging.info(f"Created FastMCP server instance")
 
     # Register resources
     logging.info(f"Registering resources...")
@@ -194,10 +173,10 @@ def move_stdin_off_fd0() -> None:
     """Read the MCP messages from a duplicate of stdin and point file descriptor 0 to NUL.
 
     The MCP stdin reader blocks in the C runtime's read() on fd 0 and holds that fd's lock
-    until the client sends the next message. The Fortran runtime in scipy (imported by
-    sentence-transformers in the preload thread) touches fd 0 when its DLL is loaded and
-    then waits for that lock: the import hangs until the next message arrives. A duplicate
-    fd has its own lock, so the reader no longer blocks fd 0.
+    until the client sends the next message. Some native DLLs access the standard handles
+    while they are loaded, e.g. scipy's compiled extension _dfitpack, which sentence-transformers
+    pulls in during the preload. They then wait for that lock, and the import hangs until
+    the next message arrives. A duplicate fd has its own lock, so fd 0 stays free.
     """
     if os.name != "nt":
         return
@@ -233,7 +212,7 @@ def main() -> None:
 
     server = create_server()
 
-    # load the datasheet search (PyTorch, model, index) while the server already answers;
+    # load the datasheet search (PyTorch, model, index) while the server already answers
     # first free fd 0, otherwise the import in the background thread hangs (see above)
     move_stdin_off_fd0()
     from kicad_mcp.utils.search_rag import start_preload
