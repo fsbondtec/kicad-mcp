@@ -1,7 +1,5 @@
 # KiCad MCP Server
 
-[![MCPAmpel](https://img.shields.io/endpoint?url=https://mcpampel.com/badge/fsbondtec/kicad-mcp.json)](https://mcpampel.com/repo/fsbondtec/kicad-mcp)
-
 A Model Context Protocol (MCP) server for KiCad. It lets an AI assistant find and analyze your KiCad projects, run DRC checks, trace and highlight circuit paths, search component datasheets with a RAG pipeline and simulate circuit blocks with SPICE. It works with Claude Desktop, Claude Code, Cursor, VS Code and **any other MCP-compliant client**.
 
 ## Table of Contents
