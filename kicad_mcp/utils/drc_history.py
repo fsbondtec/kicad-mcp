@@ -4,6 +4,7 @@ Utilities for tracking DRC history for KiCad projects.
 This will allow users to compare DRC results over time.
 """
 
+import hashlib
 import os
 import json
 import sys
@@ -32,8 +33,8 @@ def get_project_history_path(project_path: str) -> str:
     Returns:
         Path to the project's DRC history file
     """
-    # Create a safe filename from the project path
-    project_hash = hash(project_path) & 0xFFFFFFFF  # Ensure positive hash
+    normalized_path = os.path.normcase(os.path.abspath(project_path))
+    project_hash = hashlib.sha256(normalized_path.encode("utf-8")).hexdigest()[:8]
     basename = os.path.basename(project_path)
     history_filename = f"{basename}_{project_hash}_drc_history.json"
 
@@ -58,6 +59,7 @@ def save_drc_result(project_path: str, drc_result: Dict[str, Any]) -> None:
         "timestamp": timestamp,
         "datetime": formatted_time,
         "total_violations": drc_result.get("total_violations", 0),
+        "unconnected_count": drc_result.get("unconnected_count", 0),
         "violation_categories": drc_result.get("violation_categories", {}),
     }
 
@@ -123,6 +125,8 @@ def compare_with_previous(
 ) -> Optional[Dict[str, Any]]:
     """Compare current DRC result with the previous one.
 
+    Call this before save_drc_result(), otherwise the result is compared with itself.
+
     Args:
         project_path: Path to the KiCad project file
         current_result: Current DRC result dictionary
@@ -132,7 +136,7 @@ def compare_with_previous(
     """
     history = get_drc_history(project_path)
 
-    if not history or len(history) < 2:  # Need at least one previous entry
+    if not history:  
         return None
 
     previous = history[0]  # Most recent entry

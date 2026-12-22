@@ -67,6 +67,9 @@ def register_drc_tools(mcp: FastMCP) -> None:
     async def run_drc_check(project_path: str) -> Dict[str, Any]:
         """Run a Design Rule Check on a KiCad PCB file.
 
+        Unconnected items (unrouted connections) are counted in total_violations and listed
+        separately in unconnected_items / unconnected_count.
+
         Args:
             project_path: Path to the KiCad project file (.kicad_pro)
 
@@ -94,11 +97,12 @@ def register_drc_tools(mcp: FastMCP) -> None:
 
         # Process and save results if successful
         if drc_results and drc_results.get("success", False):
+            # Compare with the previous run before this one becomes the newest entry
+            comparison = compare_with_previous(project_path, drc_results)
+
             # Save results to history
             save_drc_result(project_path, drc_results)
 
-            # Add comparison with previous run
-            comparison = compare_with_previous(project_path, drc_results)
             if comparison:
                 drc_results["comparison"] = comparison
 

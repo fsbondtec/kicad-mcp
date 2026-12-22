@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from typing import Dict, Any, Optional
 
 from kicad_mcp.config import system, KICAD_APP_PATH
@@ -20,7 +21,7 @@ async def run_drc_via_cli(pcb_file: str) -> Dict[str, Any]:
         pcb_file: Path to the PCB file (.kicad_pcb)
 
     Returns:
-        Dictionary with DRC results
+        Dictionary with DRC results.
     """
     results = {"success": False, "method": "cli", "pcb_file": pcb_file}
 
@@ -40,8 +41,8 @@ async def run_drc_via_cli(pcb_file: str) -> Dict[str, Any]:
             # Build the DRC command
             cmd = [kicad_cli, "pcb", "drc", "--format", "json", "--output", output_file, pcb_file]
 
-            # print(f"Running command: {' '.join(cmd)}")
-            process = subprocess.run(cmd, capture_output=True, text=True)
+            process = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                                     errors="replace", stdin=subprocess.DEVNULL)
 
             # Check if the command was successful
             if process.returncode != 0:
@@ -57,7 +58,7 @@ async def run_drc_via_cli(pcb_file: str) -> Dict[str, Any]:
                 return results
 
             # Read the DRC report
-            with open(output_file, "r") as f:
+            with open(output_file, "r", encoding="utf-8") as f:
                 try:
                     drc_report = json.load(f)
                 except json.JSONDecodeError:
@@ -67,25 +68,24 @@ async def run_drc_via_cli(pcb_file: str) -> Dict[str, Any]:
 
             # Process the DRC report
             violations = drc_report.get("violations", [])
-            violation_count = len(violations)
-            print(f"DRC completed with {violation_count} violations", file=sys.stderr)
+            unconnected_items = drc_report.get("unconnected_items", [])
+            all_items = violations + unconnected_items
+            print(f"DRC completed with {len(all_items)} violations "
+                  f"({len(unconnected_items)} unconnected items)", file=sys.stderr)
 
-            # Categorize violations by type
-            error_types = {}
-            for violation in violations:
-                error_type = violation.get("message", "Unknown")
-                if error_type not in error_types:
-                    error_types[error_type] = 0
-                error_types[error_type] += 1
+            # Categorize by type, e.g. "clearance" or "unconnected_items"
+            error_types = dict(Counter(item.get("type", "Unknown") for item in all_items))
 
             # Create success response
             results = {
                 "success": True,
                 "method": "cli",
                 "pcb_file": pcb_file,
-                "total_violations": violation_count,
+                "total_violations": len(all_items),
+                "unconnected_count": len(unconnected_items),
                 "violation_categories": error_types,
                 "violations": violations,
+                "unconnected_items": unconnected_items,
             }
 
             return results

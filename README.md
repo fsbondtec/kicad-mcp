@@ -156,8 +156,6 @@ For more examples, see the [guides](#documentation).
 |----------|---------|
 | `kicad://project/{project_path}` | Files and settings of a project |
 | `kicad://schematic/{schematic_path}` | Components of a schematic |
-| `kicad://drc/{project_path}` | Current DRC report |
-| `kicad://drc/history/{project_path}` | DRC history with trend |
 
 **Files written by the server:** the path highlighting tools write SVG files into the project folder (the PCB SVG into `CAM\` if that folder exists) and overwrite them on the next call. DRC results are stored in `drc_history\` next to `kicad-mcp.json`, datasheets and the search index in `DATA_DIR` and `RAG_CACHE_DIR`. Nothing else in your projects is changed. The server opens no network port; the SVG viewer gets the images through the MCP connection.
 
@@ -166,7 +164,7 @@ For more examples, see the [guides](#documentation).
 While our documentation often shows examples like:
 
 ```
-Show me the DRC report for C:/Users/me/Documents/KiCad/my_project/my_project.kicad_pro
+Run a DRC check on C:/Users/me/Documents/KiCad/my_project/my_project.kicad_pro
 ```
 
 You don't need to type the full path to your files! The LLM can understand more natural language requests.

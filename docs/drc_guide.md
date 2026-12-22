@@ -19,14 +19,12 @@ The checks run with `kicad-cli`, so KiCad does not need to be open.
 - `kicad-cli` of the installation set by `KICAD_APP_PATH` (or else the one on the system `PATH`), see the [Configuration Guide](configuration.md)
 - A PCB file (`.kicad_pcb`) next to the project file
 
-## MCP Tools and Resources
+## MCP Tools
 
-| Tool / Resource | Description |
-|-----------------|-------------|
+| Tool | Description |
+|------|-------------|
 | `run_drc_check(project_path)` | Runs the DRC on the project's PCB and stores the result in the DRC history |
 | `get_drc_history_tool(project_path)` | All stored DRC runs of the project with the trend |
-| `kicad://drc/{project_path}` (resource) | Report of the current DRC: summary, categories, details, recommendations |
-| `kicad://drc/history/{project_path}` (resource) | History report: trend, all runs, progress since the first check |
 
 The history is stored in `drc_history\` next to `kicad-mcp.json` (installer: `%LOCALAPPDATA%\Programs\kicad-mcp\drc_history\`, MCPB extension: `%USERPROFILE%\.kicad-mcp\drc_history\`). On uninstall you are asked whether it should be deleted.
 
@@ -40,30 +38,25 @@ Please run a DRC check on my power supply project.
 
 The assistant finds the project and calls `run_drc_check`. The tool:
 - Runs the DRC with `kicad-cli`
-- Returns the violations, grouped by category
+- Returns the violations and the unconnected items (unrouted connections), grouped by category. `total_violations` counts both, `unconnected_count` only the unconnected items
 - Saves the result in the DRC history
 - Compares it with the previous run, if there is one
 
-### Viewing DRC Reports
-
-```
-Show me the DRC report for my power supply project.
-```
-
-This shows the total number of violations, the violations by category with their locations, and recommendations for common issues.
+### Viewing the DRC History
 
 ```
 Show me the DRC history of my power supply project.
 ```
 
-This shows the trend over time, a table of all runs and how many violations were fixed since the first check.
+The assistant calls `get_drc_history_tool`. It returns the last 10 runs with their violations, unconnected items and categories, and whether the trend is improving, stable or degrading.
 
 ## Understanding DRC Results
 
-Common DRC violation categories:
+The categories are the violation types of KiCad, e.g. `clearance`, `track_width` or `unconnected_items`. Common ones:
 
 | Category | Description | Common Fixes |
 |----------|-------------|--------------|
+| Unconnected Items | Connections are not routed yet | Route the connection, refill zones |
 | Clearance | Items are too close together | Increase spacing, reroute traces |
 | Track Width | Traces are too narrow | Increase trace width, reconsider current requirements |
 | Annular Ring | Via rings are too small | Increase via size, adjust PCB manufacturing settings |

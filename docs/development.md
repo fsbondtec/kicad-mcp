@@ -44,7 +44,6 @@ kicad-mcp/
 │   │   ├── __init__.py
 │   │   ├── projects.py                                 # Project listing resources
 │   │   ├── files.py                                    # File content resources
-│   │   ├── drc_resources.py                            # DRC report resources
 │   │   └── svg_viewer_resources.py                     # SVG viewer app resource
 │   ├── tools/                                          # Tool handlers
 │   │   ├── __init__.py
