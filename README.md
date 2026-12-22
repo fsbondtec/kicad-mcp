@@ -63,7 +63,7 @@ Each release also contains `kicad-mcp-<version>-portable.zip` with the same prog
 Each release also contains `kicad-mcp-<version>.mcpb`, the same program as a Claude Desktop extension. It is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.fsbondtec/kicad-mcp`.
 
 1. Download `kicad-mcp-<version>.mcpb` from the [latest release](https://github.com/fsbondtec/kicad-mcp/releases/latest).
-2. Open it with a double click or drag it into Claude Desktop (*Settings > Extensions*). Optionally choose an additional KiCad project folder; projects in `Documents\KiCad` are found without it.
+2. Open it with a double click or drag it into Claude Desktop (*Settings > Extensions*). Optionally choose an additional KiCad project folder; projects in `Documents\KiCad` are found without it. The folder is saved as `EXTENSION_PROJECT_DIR` in `kicad-mcp.json` when the extension starts.
 3. Build the datasheet database by asking Claude to run the `update_datasheet_db` tool. It runs in the background, needs internet and takes several minutes to hours, depending on the number of datasheets; ask for its status in between.
 
 Claude Desktop installs and updates the extension itself. Configuration, datasheet database and DRC history are kept outside the extension in `%USERPROFILE%\.kicad-mcp`, so they survive updates. 

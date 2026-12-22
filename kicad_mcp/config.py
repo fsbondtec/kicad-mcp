@@ -78,10 +78,18 @@ if getattr(sys, "frozen", False):
 else:
     _APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# kicad-mcp.json in _APP_DIR, or KICAD_MCP_CONFIG (MCPB extension: %USERPROFILE%\.kicad-mcp\kicad-mcp.json)
-CONFIG_FILE = os.path.expandvars(
-    os.environ.get("KICAD_MCP_CONFIG") or os.path.join(_APP_DIR, "kicad-mcp.json")
-)
+
+def _default_config_file(app_dir: str) -> str:
+    """kicad-mcp.json next to the program
+    """
+    extension_dir, name = os.path.split(app_dir)
+    if name == "server" and os.path.isfile(os.path.join(extension_dir, "manifest.json")):
+        return os.path.join(os.path.expanduser("~"), ".kicad-mcp", "kicad-mcp.json")
+    return os.path.join(app_dir, "kicad-mcp.json")
+
+
+# KICAD_MCP_CONFIG overrides the default location
+CONFIG_FILE = os.path.expandvars(os.environ.get("KICAD_MCP_CONFIG") or _default_config_file(_APP_DIR))
 # Base directory: relative paths in the config (data/, rag_cache/) are taken relative to it.
 BASE_DIR = os.path.dirname(os.path.abspath(CONFIG_FILE))
 _DEFAULT_CONFIG = {
@@ -103,6 +111,33 @@ try:
             json.dump(_DEFAULT_CONFIG, _f, indent=2)
 except Exception as e:
     print(f"[Warning] Could not load or create {CONFIG_FILE}: {e}", file=sys.stderr)
+
+
+def _store_extension_project_dir(config_file: str, value: str) -> str:
+    """Save the project folder chosen in the Claude Desktop extension settings in the config file.
+
+    """
+    value = value.strip()
+    if "${" in value:  
+        value = ""
+    try:
+        with open(config_file, encoding="utf-8") as f:
+            data = json.load(f)
+        if data.get("EXTENSION_PROJECT_DIR", "") != value:
+            data["EXTENSION_PROJECT_DIR"] = value
+            tmp = f"{config_file}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp, config_file)
+    except Exception as e:  
+        print(f"[Warning] Could not save the project folder in {config_file}: {e}", file=sys.stderr)
+    return value
+
+
+if "KICAD_EXTENSION_PROJECT_DIR" in os.environ:
+    _config["EXTENSION_PROJECT_DIR"] = _store_extension_project_dir(
+        CONFIG_FILE, os.environ["KICAD_EXTENSION_PROJECT_DIR"]
+    )
 
 
 def cli(argv: list[str]) -> int:
@@ -134,9 +169,9 @@ DATA_DIR = _path(_config["DATA_DIR"])
 RAG_CACHE_DIR = _path(_config["RAG_CACHE_DIR"])
 LOG_FILE = _path(_config["LOG_FILE"]) if _config["LOG_FILE"] else ""
 
-# Additional project search paths: SEARCH_PATHS from the config file
+# Additional project search paths: SEARCH_PATHS and the folder chosen in the extension settings, KICAD_SEARCH_PATHS from the environment
 ADDITIONAL_SEARCH_PATHS = []
-for path in list(_config["SEARCH_PATHS"]) + os.environ.get("KICAD_SEARCH_PATHS", "").split(","):
+for path in [*_config["SEARCH_PATHS"], _config.get("EXTENSION_PROJECT_DIR", "")] + os.environ.get("KICAD_SEARCH_PATHS", "").split(","):
     if path.strip():
         expanded_path = os.path.expandvars(os.path.expanduser(path.strip()))
         if os.path.exists(expanded_path) and expanded_path not in ADDITIONAL_SEARCH_PATHS:

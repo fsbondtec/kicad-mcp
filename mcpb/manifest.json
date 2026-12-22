@@ -17,7 +17,7 @@
       "args": [],
       "env": {
         "KICAD_MCP_CONFIG": "%USERPROFILE%/.kicad-mcp/kicad-mcp.json",
-        "KICAD_SEARCH_PATHS": "${user_config.project_dir}"
+        "KICAD_EXTENSION_PROJECT_DIR": "${user_config.project_dir}"
       }
     }
   },

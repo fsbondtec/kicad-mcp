@@ -13,7 +13,7 @@ from sentence_transformers import SentenceTransformer
 from kicad_mcp.utils.chunking_utils import chunk_file
 from kicad_mcp.utils.get_datasheets import run_pipeline
 
-from kicad_mcp.config import DATA_DIR, RAG_CACHE_DIR
+from kicad_mcp.config import ADDITIONAL_SEARCH_PATHS, CONFIG_FILE, DATA_DIR, KICAD_USER_DIR, RAG_CACHE_DIR
 from kicad_mcp.utils import db_status
 
 MARKDOWN_DIR  = Path(DATA_DIR) / "markdown"
@@ -48,15 +48,16 @@ def init_system():
         index = faiss.IndexIDMap(base_index)
         faiss.write_index(index, str(FAISS_FILE))
 
-def sync_database():
+def sync_database() -> int:
     """Run the full datasheet pipeline and sync the FAISS index and SQLite DB.
 
     Only re-embeds markdown files whose content hash has changed since the last run.
     Removes index entries for markdown files that no longer exist.
+    Returns the number of datasheet URLs found in the projects.
     """
     print("=== Pipeline: PDF → Markdown ===", file=sys.stderr)
     db_status.write_status(phase="downloading and converting datasheets")
-    run_pipeline() 
+    found = run_pipeline()
 
     print("start faiss + sql Lite", file=sys.stderr)
     init_system()
@@ -70,7 +71,7 @@ def sync_database():
     md_files = list(MARKDOWN_DIR.glob("*.md"))
     if not md_files:
         print("No markdown files found.", file=sys.stderr)
-        return
+        return found
 
     model = SentenceTransformer("nomic-ai/nomic-embed-text-v1.5", trust_remote_code=True)
     index = faiss.read_index(str(FAISS_FILE))
@@ -153,6 +154,7 @@ def sync_database():
 
     conn.close()
     print(f"sync completed: {updated_count} file(s) updated", file=sys.stderr)
+    return found
 
 
 def run_update(lock=None) -> int:
@@ -169,8 +171,15 @@ def run_update(lock=None) -> int:
         db_status.mark_started()
     now = lambda: time.strftime("%Y-%m-%d %H:%M:%S")
     try:
-        sync_database()
-        db_status.write_status(state="done", phase="", current="", message="Datasheet index updated.",
+        folders = ", ".join([KICAD_USER_DIR, *ADDITIONAL_SEARCH_PATHS])
+        print(f"Config: {CONFIG_FILE}\nSearched folders: {folders}", file=sys.stderr)
+        if sync_database():
+            message = "Datasheet index updated."
+        else:
+            message = (f"No datasheets found in the KiCad projects. Searched folders: {folders}. "
+                       f"Check the project folders in {CONFIG_FILE}")
+            print(message, file=sys.stderr)
+        db_status.write_status(state="done", phase="", current="", message=message,
                                finished=now())
         return 0
     except Exception as e:

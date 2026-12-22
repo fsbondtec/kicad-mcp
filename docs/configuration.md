@@ -8,7 +8,7 @@ All settings are stored in `kicad-mcp.json`:
 
 - **Installed exe**: next to `kicad-mcp.exe`, by default `%LOCALAPPDATA%\Programs\kicad-mcp\kicad-mcp.json`. Open it from the start menu with *KiCad MCP > Edit configuration*.
 - **Source checkout**: in the repository folder, next to `main.py`.
-- **Claude Desktop extension (MCPB)**: `%USERPROFILE%\.kicad-mcp\kicad-mcp.json`, outside the extension folder so it survives updates. The manifest sets this path via `KICAD_MCP_CONFIG`.
+- **Claude Desktop extension (MCPB)**: `%USERPROFILE%\.kicad-mcp\kicad-mcp.json`, outside the extension folder so it survives updates. 
 - **Somewhere else**: set the environment variable `KICAD_MCP_CONFIG` to the full path of the file (`%VARS%` are expanded, a missing folder is created).
 
 The file is created with default values when the server starts for the first time. The installer writes the projects folder and the KiCad installation you chose into it. Restart your MCP client after changing the file, the server reads it only at startup.
@@ -19,6 +19,7 @@ The file is created with default values when the server starts for the first tim
 |---------|-------------|---------|
 | `KICAD_USER_DIR` | Main folder with your KiCad projects, searched with all subfolders | `~/Documents/KiCad`, or `~/KiCad` if only that folder exists |
 | `SEARCH_PATHS` | Additional project folders, as a JSON list | `[]` |
+| `EXTENSION_PROJECT_DIR` | Claude Desktop extension only: the project folder chosen in the extension settings, searched in addition. Overwritten at every start of the extension, so change it in Claude, not here | not set |
 | `KICAD_APP_PATH` | KiCad installation. Its `kicad-cli` runs all exports and DRC checks, its ngspice library and XSPICE code models (`lib/ngspice`) run the SPICE simulation. Empty = on Windows the newest KiCad under `C:\Program Files\KiCad` is used (stable versions before nightly builds) | `""` |
 | `DATA_DIR` | Downloaded datasheets and their converted text | `data` |
 | `RAG_CACHE_DIR` | Datasheet search index | `rag_cache` |
@@ -65,7 +66,7 @@ Both can be set in the client configuration (see below) or in Windows. A `.env` 
 The server searches for KiCad projects (`.kicad_pro` files) recursively in:
 
 1. `KICAD_USER_DIR`
-2. `SEARCH_PATHS` and `KICAD_SEARCH_PATHS`
+2. `SEARCH_PATHS`, `EXTENSION_PROJECT_DIR` (Claude Desktop extension) 
 3. Common project folders, if they exist: `~/Documents/PCB`, `~/PCB`, `~/Electronics`, `~/Projects/Electronics`, `~/Projects/PCB`, `~/Projects/KiCad`
 
 ## Client configuration

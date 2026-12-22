@@ -63,13 +63,13 @@ The pipeline does not run on its own: build the index once after installing (las
 | `{RAG_CACHE_DIR}/kicad_index.faiss` | FAISS vector index |
 | `{RAG_CACHE_DIR}/kicad_data.db` | SQLite database with chunk text and metadata |
 
-`DATA_DIR` and `RAG_CACHE_DIR` are set in `kicad-mcp.json` and default to `data` and `rag_cache` next to `kicad-mcp.exe` (or in the repository folder when run from source), see the [Configuration Guide](configuration.md). The datasheet URLs are collected from the projects in `KICAD_USER_DIR` and `SEARCH_PATHS`. 
+`DATA_DIR` and `RAG_CACHE_DIR` are set in `kicad-mcp.json` and default to `data` and `rag_cache` next to `kicad-mcp.exe` (or in the repository folder when run from source), see the [Configuration Guide](configuration.md). The datasheet URLs are collected from the projects in `KICAD_USER_DIR`, `SEARCH_PATHS` and, for the Claude Desktop extension, the project folder chosen in its settings. If none are found, the build status lists the searched folders.
 
 ## Manually Re-indexing
 
 To build the index for the first time, or to update it after adding projects or parts:
 
-- From the AI assistant: ask it to run the `update_datasheet_db` tool (the only way for the Claude Desktop extension)
+- From the AI assistant: ask it to run the `update_datasheet_db` tool (recommended for the Claude Desktop extension; its `server\kicad-mcp.exe --update-db` uses the same configuration and database)
 - Installed exe: start menu *KiCad MCP > Update datasheet database* (runs `update_db.bat` next to `kicad-mcp.exe`), or run `kicad-mcp.exe --update-db`
 - From source: `uv run kicad-mcp --update-db`
 

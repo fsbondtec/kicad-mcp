@@ -140,8 +140,11 @@ def convert_pdfs_to_markdown():
         except Exception as e:
             print(f"  FEHLER {pdf_path.name}: {e}", file=sys.stderr)
 
-def run_pipeline():
-    """Run the full datasheet pipeline: collect URLs → download PDFs → convert to markdown."""
+def run_pipeline() -> int:
+    """Run the full datasheet pipeline: collect URLs → download PDFs → convert to markdown.
+
+    Returns the number of datasheet URLs found in the projects.
+    """
     print("=== 1.get URLs ===", file=sys.stderr)
     urls = collect_datasheet_urls()
     print(f"  {len(urls)} found datasheets", file=sys.stderr)
@@ -153,6 +156,7 @@ def run_pipeline():
     convert_pdfs_to_markdown()
 
     print("\nPipeline finished.", file=sys.stderr)
+    return len(urls)
 
 if __name__ == "__main__":
     run_pipeline()
